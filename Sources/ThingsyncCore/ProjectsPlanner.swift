@@ -62,40 +62,76 @@ private func readLooksImplausible(projects: [ThingsProject], registry: Registry)
     return Double(seen) < Double(known) * implausibleReadRatio
 }
 
-/// Find the calendar mirroring `projectUUID`, saved id first.
+/// Find each open project's list, finishing every phase for all of them
+/// before starting the next, so a weak match never beats a stronger one
+/// just by coming first in Things' order.
 ///
 /// 1. the saved calendar id, while it still resolves. Contents cannot
 ///    outrank it: one dragged reminder would hand the project another list;
-/// 2. contents and title together, among calendars nobody else owns;
-/// 3. an unambiguous title match among calendars not already claimed this
-///    run — the last, weakest resort, since Things allows duplicate
-///    project titles.
-private func resolveCalendar(
-    projectUUID: String,
-    entry: RegistryEntry?,
-    title: String,
+/// 2. and 3. `matchUnownedLists`.
+private func resolveCalendars(
+    openProjects: [ThingsProject],
+    registry: Registry,
+    calendars: [CalendarInfo]
+) -> [String: CalendarInfo] {
+    let byID = Dictionary(uniqueKeysWithValues: calendars.map { ($0.calendarID, $0) })
+    var resolved: [String: CalendarInfo] = [:]
+
+    for project in openProjects {
+        guard let savedID = registry.projects[project.uuid]?.calendarID else { continue }
+        resolved[project.uuid] = byID[savedID]
+    }
+
+    let recovered = matchUnownedLists(
+        projects: openProjects.filter { resolved[$0.uuid] == nil },
+        registeredTitles: registry.projects.mapValues(\.title),
+        calendars: calendars,
+        owned: Set(registry.projects.values.compactMap(\.calendarID))
+    )
+    return resolved.merging(recovered) { saved, _ in saved }
+}
+
+/// Match projects that have no usable saved id to lists nobody owns:
+/// first by contents and title together, then by title alone.
+///
+/// A project absent from the result needs a new list.
+func matchUnownedLists(
+    projects: [ThingsProject],
+    registeredTitles: [String: String],
     calendars: [CalendarInfo],
-    claimed: Set<String>
-) -> CalendarInfo? {
-    if let entry, let saved = calendars.first(where: { $0.calendarID == entry.calendarID }) {
-        return saved
+    owned: Set<String>
+) -> [String: CalendarInfo] {
+    var available = calendars.filter { !owned.contains($0.calendarID) }
+    var matches: [String: CalendarInfo] = [:]
+
+    func claim(_ calendar: CalendarInfo, for project: ThingsProject) {
+        matches[project.uuid] = calendar
+        available.removeAll { $0.calendarID == calendar.calendarID }
     }
 
-    let recoverable = calendars.filter { calendar in
-        !claimed.contains(calendar.calendarID)
-            && calendar.attestedProjectUUIDs.contains(projectUUID)
-            && titleSupportsRecovery(of: calendar, currentTitle: title, registeredTitle: entry?.title)
-    }
-    if let match = recoverable.min(by: { $0.calendarID < $1.calendarID }) {
-        return match
-    }
-
-    let titleMatches = calendars.filter { $0.title == title && !claimed.contains($0.calendarID) }
-    if titleMatches.count == 1 {
-        return titleMatches[0]
+    for project in projects {
+        let recoverable = available.filter {
+            $0.attestedProjectUUIDs.contains(project.uuid)
+                && titleSupportsRecovery(of: $0, currentTitle: listTitle(for: project), registeredTitle: registeredTitles[project.uuid])
+        }
+        if let calendar = recoverable.min(by: { $0.calendarID < $1.calendarID }) {
+            claim(calendar, for: project)
+        }
     }
 
-    return nil
+    // Title is the weakest signal, since Things allows duplicate project
+    // titles: it must be unambiguous, and no other project's reminders may
+    // be in the list.
+    for project in projects where matches[project.uuid] == nil {
+        let candidates = available.filter {
+            $0.title == listTitle(for: project) && $0.attestedProjectUUIDs.isSubset(of: [project.uuid])
+        }
+        if candidates.count == 1 {
+            claim(candidates[0], for: project)
+        }
+    }
+
+    return matches
 }
 
 /// Markers alone never identify a list, since a reminder can be dragged
@@ -118,32 +154,24 @@ public func planLists(
     let byID = Dictionary(uniqueKeysWithValues: calendarsArray.map { ($0.calendarID, $0) })
     let implausible = readLooksImplausible(projects: projectsArray, registry: registry)
 
-    // Every calendar this run already knows the owner of, so a
-    // title-fallback never hands one project's registered list to another.
-    var claimed = Set(registry.projects.values.compactMap(\.calendarID))
-
     // Preserves the caller's project order, deliberately not keyed by a
     // Swift Dictionary: two same-titled projects must resolve their lists
     // in the order they were given, or duplicate-title cross-adoption
     // becomes nondeterministic instead of first-one-wins.
     let openProjects = projectsArray.filter { $0.status == "incomplete" }
     let openProjectUUIDs = Set(openProjects.map(\.uuid))
+    let resolved = resolveCalendars(openProjects: openProjects, registry: registry, calendars: calendarsArray)
     var actions: [ListAction] = []
 
     for project in openProjects {
-        let entry = registry.projects[project.uuid]
         let title = listTitle(for: project)
 
-        guard let calendar = resolveCalendar(projectUUID: project.uuid, entry: entry, title: title, calendars: calendarsArray, claimed: claimed)
-        else {
+        guard let calendar = resolved[project.uuid] else {
             actions.append(ListAction(kind: .createList, projectUUID: project.uuid, title: title))
             continue
         }
 
-        claimed.insert(calendar.calendarID)
-        let knownID = entry?.calendarID
-
-        if knownID != calendar.calendarID {
+        if registry.projects[project.uuid]?.calendarID != calendar.calendarID {
             actions.append(ListAction(kind: .adoptList, projectUUID: project.uuid, title: title, calendarID: calendar.calendarID))
         } else if calendar.title != title {
             actions.append(ListAction(kind: .renameList, projectUUID: project.uuid, title: title, calendarID: calendar.calendarID))

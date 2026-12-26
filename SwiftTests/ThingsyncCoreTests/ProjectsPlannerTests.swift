@@ -232,3 +232,31 @@ func aListRegisteredToAnotherProjectIsNotRecoveredEvenWithTheRightTitle(ownerSta
     #expect(kinds(actions) == [Kind(kind: .adoptList, projectUUID: "P1")])
     #expect(actions[0].calendarID == "NEW-ID")
 }
+
+@Test func aNewProjectCannotTakeASameTitledListHoldingAnotherProjectsReminders() {
+    // The existing "Errands" lost its saved id, and the new one is listed first.
+    let reg = Registry(projects: ["OLD": RegistryEntry(calendarID: "STALE-ID", title: "Errands")])
+    let cal = calendar(calendarID: "ERRANDS", title: "Errands", attested: ["OLD"])
+
+    let actions = planLists(
+        projects: [project(uuid: "NEW", title: "Errands"), project(uuid: "OLD", title: "Errands")], registry: reg, calendars: [cal]
+    )
+
+    #expect(kinds(actions) == [Kind(kind: .createList, projectUUID: "NEW"), Kind(kind: .adoptList, projectUUID: "OLD")])
+    #expect(actions[1].calendarID == "ERRANDS")
+}
+
+@Test func titleMatchingWaitsUntilEveryProjectHasBeenMatchedByContents() {
+    // Both lists hold OLD's reminders or nothing; NEW must take the empty
+    // one, wherever it comes in Things' order.
+    let calendars = [
+        calendar(calendarID: "A-HOLDS-OLD", title: "Errands", attested: ["OLD"]),
+        calendar(calendarID: "B-EMPTY", title: "Errands"),
+    ]
+
+    let actions = planLists(
+        projects: [project(uuid: "NEW", title: "Errands"), project(uuid: "OLD", title: "Errands")], registry: Registry(), calendars: calendars
+    )
+
+    #expect(actions.map(\.calendarID) == ["B-EMPTY", "A-HOLDS-OLD"])
+}
