@@ -75,7 +75,8 @@ public func errorReport(for error: Error) -> (message: String, code: Int32)? {
 
 private let destructiveThreshold = 10
 
-/// Refuse to clear reminders wholesale unless explicitly authorised.
+/// Refuse to clear reminders wholesale unless explicitly authorised. Only
+/// the closures are held back; the rest of the run goes ahead.
 ///
 /// A planner bug or a half-read database should not be able to silently
 /// empty someone's reminders. List deletion has its own, separate gate: it
@@ -386,31 +387,39 @@ public final class SyncRunner {
             return 0
         }
 
-        if let bulkRefusal {
-            output.err("")
-            output.err("Refusing: \(bulkRefusal)")
-            return 1
-        }
+        // Over the limit, hold back only what removes something. Creating
+        // and moving reminders is safe, and the held ones stay in state, so
+        // a later authorised run can still close them.
+        let isOverLimit = bulkRefusal != nil
+        let permittedActions = isOverLimit ? reminderActions.filter { !destructiveActionKinds.contains($0.kind) } : reminderActions
 
         let tally = try executeSyncActions(
-            reminderActions, sink: sink, states: &states, stateKeyForUUID: stateKeyForUUID,
+            permittedActions, sink: sink, states: &states, stateKeyForUUID: stateKeyForUUID,
             persist: { key, state in
                 try save(state, to: key.map { projectStatePath($0) } ?? inboxStatePath())
             }
         )
 
-        for action in confirmedDeletions {
-            try calendarManager.delete(calendarID: action.calendarID!)
-            try stopTracking(projectUUID: action.projectUUID, registry: &registry)
-        }
-        for action in executedListActions where action.kind == .forgetList {
-            try stopTracking(projectUUID: action.projectUUID, registry: &registry)
+        if !isOverLimit {
+            for action in confirmedDeletions {
+                try calendarManager.delete(calendarID: action.calendarID!)
+                try stopTracking(projectUUID: action.projectUUID, registry: &registry)
+            }
+            for action in executedListActions where action.kind == .forgetList {
+                try stopTracking(projectUUID: action.projectUUID, registry: &registry)
+            }
         }
 
         let summaryParts = tally.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.value) \($0.key.rawValue)" }
         let summary = summaryParts.isEmpty ? "nothing to do" : summaryParts.joined(separator: ", ")
         output.out("")
         output.out("\(summary) (\(skipped) unchanged)")
+
+        if let bulkRefusal {
+            output.err("")
+            output.err("Refusing: \(bulkRefusal) Those reminders, and the lists of closed projects, were left alone; everything else was done.")
+            return 1
+        }
         return 0
     }
 

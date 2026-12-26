@@ -203,4 +203,33 @@ extension StateDirectoryEnvironmentTests {
         #expect(try trackedTodos("ALPHA", root: dir) == [])
         #expect(try trackedTodos("BETA", root: dir) == [])
     }
+
+    @Test func overTheBulkLimitEverythingButClosuresGoesAheadAndALaterRunFinishes() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let gamma = ThingsProject(uuid: "GAMMA", title: "Gamma", status: "incomplete")
+        let finishing = (1...11).map { todo("DONE\($0)", in: "ALPHA") }
+        let store = InMemoryReminders()
+        try await sync(store, todos: finishing + [todo("MOVES", in: "BETA")], projects: [alpha, beta, gamma])
+        // Gamma has ended up registered to Beta's list, so it is due to be forgotten.
+        var registry = try load(from: registryPath(root: dir))
+        registry.projects["GAMMA"] = registry.projects["BETA"]
+        try save(registry, to: registryPath(root: dir))
+        let todos = [todo("MOVES", in: nil), todo("NEW", in: "BETA")]
+        let projects = [closed(alpha), beta, closed(gamma)]
+
+        let code = try await sync(store, SyncOptions(allowListDeletion: true), todos: todos, projects: projects)
+
+        #expect(code == 1)
+        #expect(store.openReminders(inListTitled: "Beta") == ["to-do NEW"])
+        #expect(store.openReminders(inListTitled: fallbackListTitle) == ["to-do MOVES"])
+        #expect(store.openReminders(inListTitled: "Alpha").count == 11)
+        #expect(try load(from: registryPath(root: dir)).projects.keys.sorted() == ["ALPHA", "BETA", "GAMMA"])
+
+        let retry = try await sync(store, SyncOptions(allowBulk: true, allowListDeletion: true), todos: todos, projects: projects)
+
+        #expect(retry == 0)
+        #expect(store.listID(titled: "Alpha") == nil)
+        #expect(try load(from: registryPath(root: dir)).projects.keys.sorted() == ["BETA"])
+    }
 }
