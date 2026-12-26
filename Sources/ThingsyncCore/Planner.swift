@@ -170,7 +170,7 @@ public let destructiveActionKinds: Set<ActionKind> = [.complete, .delete]
 /// The actions that remove work from the user's list.
 ///
 /// A planner bug should not be able to silently clear a list, so the CLI
-/// gates these behind `--yes` once there are more than a handful.
+/// gates these behind `--allow-bulk` once there are more than a handful.
 public func destructiveActions(_ actions: some Sequence<SyncAction>) -> [SyncAction] {
     actions.filter { destructiveActionKinds.contains($0.kind) }
 }

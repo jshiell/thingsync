@@ -87,7 +87,12 @@ thingsync sync             # do it — creates one list per open project
 | `--project NAME` | Restrict this run to one project's list, by title. A to-do that has since moved out of that project is left alone rather than implicitly widening scope. An ambiguous name (two projects with the same title) is a hard error, not a silent first match. |
 | `--dry-run` | Print the plan and write nothing at all — not even a new list. |
 | `--on-done delete` | Delete finished reminders instead of completing them. |
-| `--yes` | Authorise completing/deleting more than 10 reminders, **or deleting any list at all** — list deletion always needs it, regardless of count. |
+| `--allow-bulk` | Authorise completing/deleting more than 10 reminders in one run. |
+| `--allow-list-deletion` | Authorise deleting the lists of projects that are no longer open. Always needed, even for one list. |
+
+A finished project with more than 10 open reminders needs both of the last two.
+They replace the old `--yes`, which no longer exists: an old launch agent plist
+that still passes it will fail, and only the log will show it.
 
 Other commands:
 
@@ -163,7 +168,7 @@ reminders included, not just the open ones a normal sync scans) shows every
 reminder in the list is thingsync's own. Any reminder it can't prove ownership
 of refuses the deletion, and that refusal is printed **every run** until you
 resolve it by hand — never silenced after the first time you saw it. List
-deletion also always requires `--yes`, independent of the usual
+deletion also always requires `--allow-list-deletion`, independent of the usual
 completion/deletion threshold: it's a bigger blast radius than completing one
 reminder, since it also erases that project's completed-reminder history.
 

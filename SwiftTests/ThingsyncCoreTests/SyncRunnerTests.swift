@@ -153,17 +153,17 @@ private func manyCompletions(_ count: Int) -> [SyncAction] {
 }
 
 @Test func aHandfulOfCompletionsNeedsNoConfirmation() {
-    #expect(refusalForBulkDestruction(manyCompletions(10), assumeYes: false) == nil)
+    #expect(refusalForBulkDestruction(manyCompletions(10), allowBulk: false) == nil)
 }
 
-@Test func wholesaleDestructionIsRefusedWithoutYes() {
-    let refusal = refusalForBulkDestruction(manyCompletions(11), assumeYes: false)
+@Test func wholesaleDestructionIsRefusedWithoutItsFlag() {
+    let refusal = refusalForBulkDestruction(manyCompletions(11), allowBulk: false)
 
-    #expect(refusal?.contains("--yes") == true)
+    #expect(refusal?.contains("--allow-bulk") == true)
 }
 
-@Test func yesAuthorisesIt() {
-    #expect(refusalForBulkDestruction(manyCompletions(500), assumeYes: true) == nil)
+@Test func bulkPermissionAuthorisesIt() {
+    #expect(refusalForBulkDestruction(manyCompletions(500), allowBulk: true) == nil)
 }
 
 @Test func aMovedTodosNewFileIsWrittenBeforeTheOldOneIsCleared() throws {

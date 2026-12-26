@@ -49,8 +49,8 @@ struct SyncCommand: AsyncParsableCommand {
     @Option(name: .long, help: "what to do with reminders whose to-do is no longer open")
     var onDone: OnDone = .complete
 
-    @Flag(name: .long, help: "authorise bulk completion/deletion of reminders")
-    var yes = false
+    @Flag(name: .long, help: "authorise completing or deleting more than 10 reminders")
+    var allowBulk = false
 
     @Flag(name: .long, help: "authorise deleting the lists of projects that are no longer open")
     var allowListDeletion = false
@@ -61,7 +61,7 @@ struct SyncCommand: AsyncParsableCommand {
         let sink = EventKitRemindersStore(store: store)
         let manager = EventKitCalendarManager(store: store)
         let runner = SyncRunner(sink: sink, calendarManager: manager, output: StandardOutput())
-        let options = SyncOptions(project: project, dryRun: dryRun, onDone: onDone, assumeYes: yes, allowListDeletion: allowListDeletion)
+        let options = SyncOptions(project: project, dryRun: dryRun, onDone: onDone, allowBulk: allowBulk, allowListDeletion: allowListDeletion)
         let database = try ThingsDatabase(path: thingsDatabasePath())
 
         do {

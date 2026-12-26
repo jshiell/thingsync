@@ -9,7 +9,6 @@
     <array>
         <string>/Users/jsh/.local/bin/thingsync</string>
         <string>sync</string>
-        <string>--yes</string>
     </array>
 
     <!-- Run once at login, then exit.  launchd will not restart it. -->

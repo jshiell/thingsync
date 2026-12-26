@@ -428,12 +428,56 @@ extension StateDirectoryEnvironmentTests {
         let runner = SyncRunner(sink: FakeSyncSink(), calendarManager: manager, output: FakeOutput())
 
         _ = try await runner.run(
-            SyncOptions(assumeYes: true),
+            SyncOptions(allowBulk: true),
             loadTodos: { [] },
             loadProjects: { [ThingsProject(uuid: "P1", title: "Website", status: "completed")] }
         )
 
         #expect(manager.deleted == [])
+    }
+
+    @Test func listPermissionAloneDoesNotLiftTheBulkLimit() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let items = Dictionary(uniqueKeysWithValues: (0...10).map { ("U\($0)", StateEntry(reminderID: "R\($0)", hash: "h")) })
+        try save(State(targetList: "Website", items: items, projectUUID: "P1"), to: projectStatePath("P1", root: dir))
+        try save(Registry(projects: ["P1": RegistryEntry(calendarID: "CAL-P1", title: "Website")]), to: registryPath(root: dir))
+        let manager = FakeCalendarManager(calendars: [CalendarRef(id: "CAL-P1", title: "Website"), fallbackCalendar()])
+        let sink = FakeSyncSink(live: Dictionary(uniqueKeysWithValues: items.values.map { ($0.reminderID, "CAL-P1") }))
+        let output = FakeOutput()
+        let runner = SyncRunner(sink: sink, calendarManager: manager, output: output)
+
+        let code = try await runner.run(
+            SyncOptions(allowListDeletion: true),
+            loadTodos: { [] },
+            loadProjects: { [ThingsProject(uuid: "P1", title: "Website", status: "completed")] }
+        )
+
+        #expect(code == 1)
+        #expect(sink.calls == [])
+        #expect(manager.deleted == [])
+        #expect(output.errLines.contains { $0.contains("--allow-bulk") })
+    }
+
+    @Test func aFinishedProjectOverTheBulkLimitIsToldItNeedsBothFlags() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let items = Dictionary(uniqueKeysWithValues: (0...10).map { ("U\($0)", StateEntry(reminderID: "R\($0)", hash: "h")) })
+        try save(State(targetList: "Website", items: items, projectUUID: "P1"), to: projectStatePath("P1", root: dir))
+        try save(Registry(projects: ["P1": RegistryEntry(calendarID: "CAL-P1", title: "Website")]), to: registryPath(root: dir))
+        let output = FakeOutput()
+        let runner = SyncRunner(
+            sink: FakeSyncSink(live: Dictionary(uniqueKeysWithValues: items.values.map { ($0.reminderID, "CAL-P1") })),
+            calendarManager: FakeCalendarManager(calendars: [CalendarRef(id: "CAL-P1", title: "Website"), fallbackCalendar()]),
+            output: output)
+
+        _ = try await runner.run(
+            SyncOptions(),
+            loadTodos: { [] },
+            loadProjects: { [ThingsProject(uuid: "P1", title: "Website", status: "completed")] }
+        )
+
+        #expect(output.outLines.contains { $0.contains("--allow-list-deletion") && $0.contains("--allow-bulk") })
     }
 }
 

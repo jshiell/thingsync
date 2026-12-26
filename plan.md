@@ -26,7 +26,7 @@ only for the reasoning that doesn't belong in either the code or the README.
 | A project completed/cancelled/deleted in Things | Its Reminders list is deleted — but only once a full scan (including completed reminders) proves every reminder in it is thingsync's own; any hand-made reminder found refuses the deletion and reports it, every run, until resolved by hand. |
 | CLI surface | `sync` fans out across every open project automatically. `--project NAME` restricts a run to one project's list; a to-do that has since moved out of that project is left alone rather than implicitly widening scope. Ambiguous `--project` names are a hard error. |
 | Empty projects | Every open project gets a list immediately, even with zero open to-dos. |
-| List deletion gate | Always requires `--yes`, independent of the destructive-action count — bigger blast radius than completing one reminder. |
+| List deletion gate | Always requires `--allow-list-deletion`, independent of the destructive-action count — bigger blast radius than completing one reminder. |
 
 ### Verified facts
 

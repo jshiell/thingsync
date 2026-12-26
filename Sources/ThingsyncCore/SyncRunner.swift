@@ -6,17 +6,17 @@ public struct SyncOptions: Sendable {
     public var project: String?
     public var dryRun: Bool
     public var onDone: OnDone
-    public var assumeYes: Bool
+    public var allowBulk: Bool
     /// Permission to delete closed projects' lists, however few there are.
     public var allowListDeletion: Bool
 
     public init(
-        project: String? = nil, dryRun: Bool = false, onDone: OnDone = .complete, assumeYes: Bool = false, allowListDeletion: Bool = false
+        project: String? = nil, dryRun: Bool = false, onDone: OnDone = .complete, allowBulk: Bool = false, allowListDeletion: Bool = false
     ) {
         self.project = project
         self.dryRun = dryRun
         self.onDone = onDone
-        self.assumeYes = assumeYes
+        self.allowBulk = allowBulk
         self.allowListDeletion = allowListDeletion
     }
 }
@@ -80,14 +80,14 @@ private let destructiveThreshold = 10
 /// A planner bug or a half-read database should not be able to silently
 /// empty someone's reminders. List deletion has its own, separate gate: it
 /// always needs `--allow-list-deletion`, however few lists are involved.
-public func refusalForBulkDestruction(_ actions: [SyncAction], assumeYes: Bool) -> String? {
-    if assumeYes { return nil }
+public func refusalForBulkDestruction(_ actions: [SyncAction], allowBulk: Bool) -> String? {
+    if allowBulk { return nil }
 
     let destructive = destructiveActions(actions)
     guard destructive.count > destructiveThreshold else { return nil }
 
     return
-        "\(destructive.count) reminders would be completed or deleted, which is more than the \(destructiveThreshold) allowed without confirmation. Re-run with --dry-run to inspect the plan, or --yes to go ahead."
+        "\(destructive.count) reminders would be completed or deleted, which is more than the \(destructiveThreshold) allowed without confirmation. Re-run with --dry-run to inspect the plan, or --allow-bulk to go ahead."
 }
 
 /// Carry out the reminder-level plan, recording each success before moving
@@ -372,9 +372,11 @@ public final class SyncRunner {
 
         let deletions = executedListActions.filter { $0.kind == .deleteList }
         let confirmedDeletions = options.allowListDeletion ? deletions : []
+        let bulkRefusal = refusalForBulkDestruction(reminderActions, allowBulk: options.allowBulk)
         if !options.allowListDeletion {
+            let alsoBulk = bulkRefusal == nil ? "" : ", and this run needs --allow-bulk too"
             for action in deletions {
-                output.out("  refused  \(pythonRepr(action.title)): list deletion always needs --allow-list-deletion")
+                output.out("  refused  \(pythonRepr(action.title)): list deletion always needs --allow-list-deletion\(alsoBulk)")
             }
         }
 
@@ -384,9 +386,9 @@ public final class SyncRunner {
             return 0
         }
 
-        if let refusal = refusalForBulkDestruction(reminderActions, assumeYes: options.assumeYes) {
+        if let bulkRefusal {
             output.err("")
-            output.err("Refusing: \(refusal)")
+            output.err("Refusing: \(bulkRefusal)")
             return 1
         }
 
