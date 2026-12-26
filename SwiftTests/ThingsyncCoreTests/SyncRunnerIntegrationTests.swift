@@ -267,6 +267,25 @@ extension StateDirectoryEnvironmentTests {
         #expect(manager.created == [])
     }
 
+    @Test func namingAProjectTitledLikeTheInboxIsAHardError() async throws {
+        // It has no list of its own, so there is nothing to restrict the run to.
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let sink = FakeSyncSink()
+        let output = FakeOutput()
+        let runner = SyncRunner(sink: sink, calendarManager: FakeCalendarManager(calendars: [fallbackCalendar()]), output: output)
+
+        let code = try await runner.run(
+            SyncOptions(project: fallbackListTitle),
+            loadTodos: { [ThingsTodo(uuid: "U1", title: "Buy milk")] },
+            loadProjects: { [ThingsProject(uuid: "P1", title: fallbackListTitle, status: "incomplete")] }
+        )
+
+        #expect(code == 1)
+        #expect(output.errLines.contains { $0.contains("has no list of its own") })
+        #expect(sink.calls == [])
+    }
+
     @Test func aListDeletionIsRefusedAndReportedWithoutYes() async throws {
         let dir = tempStateDir()
         defer { unsetenv(stateDirEnvironmentVariable) }

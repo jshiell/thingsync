@@ -27,8 +27,9 @@ public struct ListAction: Hashable, Sendable {
     public let projectUUID: String
     public let title: String
     public let calendarID: String?
-    /// Set only on a KEEP that stands in for a refused deletion: reported
-    /// every run so a safety refusal is never silently swallowed.
+    /// Set only on a KEEP that stands in for a refusal, to delete a list or
+    /// to give a project one: reported every run so it is never silently
+    /// swallowed.
     public let reason: String?
 
     public init(kind: ListActionKind, projectUUID: String, title: String, calendarID: String? = nil, reason: String? = nil) {
@@ -53,6 +54,18 @@ public struct CalendarInfo: Hashable, Sendable {
         self.attestedProjectUUIDs = attestedProjectUUIDs
         self.hasForeignReminder = hasForeignReminder
     }
+}
+
+/// The Inbox list belongs to to-dos with no project, so it is never a
+/// project's list, whatever the registry or its contents say.
+private func isInboxList(_ calendar: CalendarInfo) -> Bool {
+    calendar.title == fallbackListTitle
+}
+
+/// A list with the Inbox's title could never be told apart from the real
+/// one, so a project with that title goes without and uses the Inbox.
+func canHaveOwnList(_ project: ThingsProject) -> Bool {
+    listTitle(for: project) != fallbackListTitle
 }
 
 private func readLooksImplausible(projects: [ThingsProject], registry: Registry) -> Bool {
@@ -105,7 +118,7 @@ func matchUnownedLists(
     calendars: [CalendarInfo],
     owned: Set<String>
 ) -> [String: CalendarInfo] {
-    var available = calendars.filter { !owned.contains($0.calendarID) }
+    var available = calendars.filter { !owned.contains($0.calendarID) && !isInboxList($0) }
     var matches: [String: CalendarInfo] = [:]
 
     func claim(_ calendar: CalendarInfo, for project: ThingsProject) {
@@ -154,7 +167,7 @@ public func planLists(
     calendars: some Sequence<CalendarInfo>
 ) -> [ListAction] {
     let projectsArray = Array(projects)
-    let calendarsArray = Array(calendars)
+    let calendarsArray = calendars.filter { !isInboxList($0) }
     let byID = Dictionary(uniqueKeysWithValues: calendarsArray.map { ($0.calendarID, $0) })
     let implausible = readLooksImplausible(projects: projectsArray, registry: registry)
 
@@ -164,11 +177,21 @@ public func planLists(
     // becomes nondeterministic instead of first-one-wins.
     let openProjects = projectsArray.filter { $0.status == "incomplete" }
     let openProjectUUIDs = Set(openProjects.map(\.uuid))
-    let resolved = resolveCalendars(openProjects: openProjects, registry: registry, calendars: calendarsArray)
+    let resolved = resolveCalendars(openProjects: openProjects.filter(canHaveOwnList), registry: registry, calendars: calendarsArray)
     var actions: [ListAction] = []
 
     for project in openProjects {
         let title = listTitle(for: project)
+
+        guard canHaveOwnList(project) else {
+            actions.append(
+                ListAction(
+                    kind: .keep, projectUUID: project.uuid, title: title,
+                    reason: "a project with the Inbox list's title gets no list of its own; its to-dos go to the Inbox list"
+                )
+            )
+            continue
+        }
 
         guard let calendar = resolved[project.uuid] else {
             actions.append(ListAction(kind: .createList, projectUUID: project.uuid, title: title))

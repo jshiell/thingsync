@@ -286,3 +286,43 @@ private let alphaAndBeta = [project(uuid: "ALPHA", title: "Alpha"), project(uuid
     #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "ALPHA"), Kind(kind: .adoptList, projectUUID: "BETA")])
     #expect(actions.map(\.calendarID) == ["SHARED", "ORIGINAL"])
 }
+
+private func inboxList(attested: Set<String> = []) -> CalendarInfo {
+    calendar(calendarID: "INBOX", title: fallbackListTitle, attested: attested)
+}
+
+@Test func aRegistryEntryPointingAtTheInboxListIsIgnored() {
+    let reg = Registry(projects: ["P1": RegistryEntry(calendarID: "INBOX", title: "Website")])
+
+    let actions = planLists(projects: [project()], registry: reg, calendars: [inboxList(attested: ["P1"])])
+
+    #expect(kinds(actions) == [Kind(kind: .createList, projectUUID: "P1")])
+}
+
+@Test func theInboxListIsNeverDeletedForAClosedProject() {
+    let reg = Registry(projects: ["P1": RegistryEntry(calendarID: "INBOX", title: "Website")])
+
+    let actions = planLists(projects: [project(status: "completed")], registry: reg, calendars: [inboxList()])
+
+    #expect(!actions.contains { $0.kind == .deleteList })
+}
+
+@Test func aProjectTitledLikeTheInboxGetsNoListAndSaysSo() {
+    let actions = planLists(
+        projects: [project(title: fallbackListTitle)], registry: Registry(), calendars: [inboxList(attested: ["P1"])]
+    )
+
+    #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "P1")])
+    #expect(actions[0].calendarID == nil)
+    #expect(actions[0].reason?.contains("Inbox") == true)
+}
+
+@Test func aProjectRenamedToTheInboxTitleStillCountsAsOpen() {
+    // Its old list must not be deleted as though the project had closed.
+    let reg = Registry(projects: ["P1": RegistryEntry(calendarID: "C1", title: "Website")])
+
+    let actions = planLists(projects: [project(title: fallbackListTitle)], registry: reg, calendars: [calendar(), inboxList()])
+
+    #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "P1")])
+    #expect(actions[0].calendarID == nil)
+}

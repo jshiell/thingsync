@@ -30,6 +30,9 @@ public func selectProject(_ projects: [ThingsProject], named name: String) -> Pr
     if matches.count > 1 {
         return .error("\(pythonRepr(name)) matches \(matches.count) projects; --project cannot disambiguate duplicate titles")
     }
+    guard canHaveOwnList(matches[0]) else {
+        return .error("\(pythonRepr(name)) has no list of its own; its to-dos go to the Inbox list")
+    }
     return .found(matches[0])
 }
 
