@@ -19,6 +19,9 @@ public enum ListActionKind: String, Hashable, Sendable {
     case renameList = "rename_list"
     case adoptList = "adopt_list"
     case deleteList = "delete_list"
+    /// Drop a closed project's registry entry and state file, but leave the
+    /// list itself alone because someone else is using it.
+    case forgetList = "forget_list"
     case keep
 }
 
@@ -167,8 +170,9 @@ public func planLists(
     calendars: some Sequence<CalendarInfo>
 ) -> [ListAction] {
     let projectsArray = Array(projects)
-    let calendarsArray = calendars.filter { !isInboxList($0) }
+    let calendarsArray = Array(calendars)
     let byID = Dictionary(uniqueKeysWithValues: calendarsArray.map { ($0.calendarID, $0) })
+    let projectLists = calendarsArray.filter { !isInboxList($0) }
     let implausible = readLooksImplausible(projects: projectsArray, registry: registry)
 
     // Preserves the caller's project order, deliberately not keyed by a
@@ -177,7 +181,7 @@ public func planLists(
     // becomes nondeterministic instead of first-one-wins.
     let openProjects = projectsArray.filter { $0.status == "incomplete" }
     let openProjectUUIDs = Set(openProjects.map(\.uuid))
-    let resolved = resolveCalendars(openProjects: openProjects.filter(canHaveOwnList), registry: registry, calendars: calendarsArray)
+    let resolved = resolveCalendars(openProjects: openProjects.filter(canHaveOwnList), registry: registry, calendars: projectLists)
     var actions: [ListAction] = []
 
     for project in openProjects {
@@ -207,6 +211,8 @@ public func planLists(
         }
     }
 
+    var spokenFor = Set(resolved.values.map(\.calendarID))
+
     for projectUUID in registry.projects.keys.sorted() {
         if openProjectUUIDs.contains(projectUUID) { continue }
         let entry = registry.projects[projectUUID]!
@@ -222,6 +228,8 @@ public func planLists(
                     reason: "the Things project read looks implausibly empty; refusing all list deletions this run"
                 )
             )
+        } else if isInboxList(calendar) || spokenFor.contains(calendarID) {
+            actions.append(ListAction(kind: .forgetList, projectUUID: projectUUID, title: calendar.title, calendarID: calendarID))
         } else if calendar.hasForeignReminder {
             actions.append(
                 ListAction(
@@ -230,6 +238,7 @@ public func planLists(
                 )
             )
         } else {
+            spokenFor.insert(calendarID)
             actions.append(ListAction(kind: .deleteList, projectUUID: projectUUID, title: calendar.title, calendarID: calendar.calendarID))
         }
     }

@@ -326,3 +326,45 @@ private func inboxList(attested: Set<String> = []) -> CalendarInfo {
     #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "P1")])
     #expect(actions[0].calendarID == nil)
 }
+
+@Test func aClosedProjectSharingAnOpenProjectsListIsForgottenNotDeleted() {
+    let cal = calendar(calendarID: "SHARED", title: "Beta")
+    let projects = [project(uuid: "ALPHA", title: "Alpha", status: "completed"), project(uuid: "BETA", title: "Beta")]
+
+    let actions = planLists(projects: projects, registry: alphaTookBetasList, calendars: [cal])
+
+    #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "BETA"), Kind(kind: .forgetList, projectUUID: "ALPHA")])
+}
+
+@Test func twoClosedProjectsSharingAListDeleteItOnce() {
+    let cal = calendar(calendarID: "SHARED", title: "Beta")
+    let projects = alphaAndBeta.map { project(uuid: $0.uuid, title: $0.title, status: "completed") }
+
+    let actions = planLists(projects: projects, registry: alphaTookBetasList, calendars: [cal])
+
+    #expect(kinds(actions) == [Kind(kind: .deleteList, projectUUID: "ALPHA"), Kind(kind: .forgetList, projectUUID: "BETA")])
+}
+
+@Test func aClosedProjectRegisteredToTheInboxListIsForgotten() {
+    let reg = Registry(projects: ["P1": RegistryEntry(calendarID: "INBOX", title: "Website")])
+
+    let actions = planLists(projects: [project(status: "completed")], registry: reg, calendars: [inboxList()])
+
+    #expect(kinds(actions) == [Kind(kind: .forgetList, projectUUID: "P1")])
+}
+
+@Test func anImplausibleReadNeitherDeletesNorForgets() {
+    let actions = planLists(
+        projects: [], registry: alphaTookBetasList, calendars: [calendar(calendarID: "SHARED", title: "Beta")]
+    )
+
+    #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "ALPHA"), Kind(kind: .keep, projectUUID: "BETA")])
+}
+
+@Test func anImplausibleReadDoesNotForgetAnInboxEntryEither() {
+    let reg = Registry(projects: ["P1": RegistryEntry(calendarID: "INBOX", title: "Website")])
+
+    let actions = planLists(projects: [], registry: reg, calendars: [inboxList()])
+
+    #expect(!actions.contains { $0.kind == .forgetList })
+}

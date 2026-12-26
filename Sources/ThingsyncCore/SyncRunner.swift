@@ -235,7 +235,7 @@ public final class SyncRunner {
                 if action.reason == nil {
                     calendarForProject[key] = action.calendarID!
                 }
-            case .deleteList:
+            case .deleteList, .forgetList:
                 break
             }
 
