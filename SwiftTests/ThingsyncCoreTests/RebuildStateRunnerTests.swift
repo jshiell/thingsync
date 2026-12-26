@@ -247,4 +247,24 @@ extension StateDirectoryEnvironmentTests {
 
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["sync.lock"])
     }
+
+    @Test func aFiledTodoStillInTheInboxDoesNotCountAsASplitProject() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let manager = FakeCalendarManager(
+            calendars: [CalendarRef(id: "CAL-P1", title: "Website"), fallbackCalendar()],
+            scans: [
+                CalendarScan(calendarID: "CAL-P1", title: "Website", marked: ["U1": "R1"], hasForeignReminder: false),
+                CalendarScan(calendarID: "INBOX", title: fallbackListTitle, marked: ["FILED": "R2"], hasForeignReminder: false),
+            ]
+        )
+        let runner = RebuildStateRunner(sink: FakeSink(), calendarManager: manager, output: FakeOutput())
+
+        _ = try await runner.run(
+            loadTodos: { [ThingsTodo(uuid: "U1", title: "a", projectUUID: "P1"), ThingsTodo(uuid: "FILED", title: "b", projectUUID: "P1")] },
+            loadProjects: { [ThingsProject(uuid: "P1", title: "Website", status: "incomplete")] }
+        )
+
+        #expect(try load(from: registryPath(root: dir)).projects["P1"]?.calendarID == "CAL-P1")
+    }
 }

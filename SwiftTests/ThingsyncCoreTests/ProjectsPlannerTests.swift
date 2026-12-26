@@ -368,3 +368,26 @@ private func inboxList(attested: Set<String> = []) -> CalendarInfo {
 
     #expect(!actions.contains { $0.kind == .forgetList })
 }
+
+@Test func aSameTitledListHoldingAnotherProjectsTodoIsNotTakenByTitle() {
+    // The other project has its own list, so nothing else claims this one.
+    let reg = Registry(projects: ["OTHER": RegistryEntry(calendarID: "C-OTHER", title: "Holiday")])
+    let calendars = [
+        calendar(calendarID: "C-OTHER", title: "Holiday"),
+        calendar(calendarID: "ERRANDS", title: "Errands", attested: ["OTHER"]),
+    ]
+
+    let actions = planLists(
+        projects: [project(uuid: "NEW", title: "Errands"), project(uuid: "OTHER", title: "Holiday")], registry: reg, calendars: calendars
+    )
+
+    #expect(kinds(actions) == [Kind(kind: .createList, projectUUID: "NEW"), Kind(kind: .keep, projectUUID: "OTHER")])
+}
+
+@Test func twoEmptyListsWithTheProjectsTitleAreTooAmbiguousToTake() {
+    let calendars = [calendar(calendarID: "C1"), calendar(calendarID: "C2")]
+
+    let actions = planLists(projects: [project()], registry: Registry(), calendars: calendars)
+
+    #expect(kinds(actions) == [Kind(kind: .createList, projectUUID: "P1")])
+}
