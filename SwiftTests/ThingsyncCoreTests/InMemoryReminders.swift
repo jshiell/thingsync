@@ -1,0 +1,130 @@
+import Foundation
+@testable import ThingsyncCore
+
+/// A Reminders store that remembers what was written to it, so a test can
+/// run several syncs in a row and look at the end result.
+final class InMemoryReminders: ReminderSinking, CalendarManaging {
+    struct Reminder: Equatable {
+        var calendarID: String
+        var title: String
+        /// The Things to-do it mirrors, or nil for a hand-made reminder.
+        var todoUUID: String?
+        var isCompleted = false
+    }
+
+    private(set) var lists: [CalendarRef] = []
+    private(set) var reminders: [String: Reminder] = [:]
+    private(set) var createdReminders = 0
+    private var nextID = 0
+
+    init(lists: [CalendarRef] = []) {
+        self.lists = lists
+    }
+
+    func listID(titled title: String) -> String? {
+        lists.first { $0.title == title }?.id
+    }
+
+    /// Titles of the open reminders in the list titled `title`.
+    func openReminders(inListTitled title: String) -> [String] {
+        guard let id = listID(titled: title) else { return [] }
+        return reminders.values.filter { $0.calendarID == id && !$0.isCompleted }.map(\.title).sorted()
+    }
+
+    @discardableResult
+    func addReminder(titled title: String, to calendarID: String, mirroring todoUUID: String? = nil) -> String {
+        let id = makeID("R")
+        reminders[id] = Reminder(calendarID: calendarID, title: title, todoUUID: todoUUID)
+        return id
+    }
+
+    private func makeID(_ prefix: String) -> String {
+        nextID += 1
+        return "\(prefix)\(nextID)"
+    }
+
+    // MARK: CalendarManaging
+
+    func allCalendars() -> [CalendarRef] { lists }
+
+    func create(title: String) throws -> CalendarRef {
+        let list = CalendarRef(id: makeID("L"), title: title)
+        lists.append(list)
+        return list
+    }
+
+    func rename(calendarID: String, to title: String) throws {
+        let index = try indexOfList(calendarID)
+        lists[index] = CalendarRef(id: calendarID, title: title)
+    }
+
+    func delete(calendarID: String) throws {
+        lists.remove(at: try indexOfList(calendarID))
+        reminders = reminders.filter { $0.value.calendarID != calendarID }
+    }
+
+    func scan(calendarIDs: [String]) async throws -> [CalendarScan] {
+        calendarIDs.map { id in
+            let contents = reminders.filter { $0.value.calendarID == id }
+            var marked: [String: String] = [:]
+            for (reminderID, reminder) in contents where !reminder.isCompleted {
+                if let uuid = reminder.todoUUID { marked[uuid] = reminderID }
+            }
+            return CalendarScan(
+                calendarID: id, title: lists.first { $0.id == id }?.title ?? "", marked: marked,
+                hasForeignReminder: contents.values.contains { $0.todoUUID == nil }
+            )
+        }
+    }
+
+    private func indexOfList(_ calendarID: String) throws -> Int {
+        guard let index = lists.firstIndex(where: { $0.id == calendarID }) else {
+            throw RemindersError("no calendar with identifier \(calendarID)")
+        }
+        return index
+    }
+
+    // MARK: ReminderSinking
+
+    func requestAccess() async throws {}
+
+    func resolveLive(_ identifiers: [String]) -> [String: String] {
+        let wanted = Set(identifiers)
+        return reminders.filter { wanted.contains($0.key) }.mapValues(\.calendarID)
+    }
+
+    func create(calendarID: String, payload: ReminderPayload) throws -> String {
+        _ = try indexOfList(calendarID)
+        createdReminders += 1
+        return addReminder(titled: payload.title, to: calendarID, mirroring: uuidFromMarker(payload.url))
+    }
+
+    func update(identifier: String, payload: ReminderPayload) throws {
+        try change(identifier) { $0.title = payload.title }
+    }
+
+    func move(identifier: String, calendarID: String, payload: ReminderPayload) throws {
+        _ = try indexOfList(calendarID)
+        try change(identifier) {
+            $0.calendarID = calendarID
+            $0.title = payload.title
+        }
+    }
+
+    func complete(identifier: String) throws {
+        try change(identifier) { $0.isCompleted = true }
+    }
+
+    func delete(identifier: String) throws {
+        try change(identifier) { _ in }
+        reminders.removeValue(forKey: identifier)
+    }
+
+    private func change(_ identifier: String, _ body: (inout Reminder) -> Void) throws {
+        guard var reminder = reminders[identifier] else {
+            throw RemindersError("no reminder with identifier \(identifier)")
+        }
+        body(&reminder)
+        reminders[identifier] = reminder
+    }
+}
