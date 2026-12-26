@@ -377,6 +377,48 @@ extension StateDirectoryEnvironmentTests {
         }
         #expect(sink.calls == [])
     }
+
+    @Test func aSyncDuringAnotherRunNeverReadsThings() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let otherRun = try RunLock(root: dir)
+        defer { otherRun.release() }
+        let runner = SyncRunner(sink: FakeSyncSink(), calendarManager: FakeCalendarManager(), output: FakeOutput())
+
+        await #expect(throws: RunLockError.self) {
+            try await runner.run(
+                SyncOptions(),
+                loadTodos: { Issue.record("Things must not be read while another run holds the lock"); return [] },
+                loadProjects: { Issue.record("Things must not be read while another run holds the lock"); return [] }
+            )
+        }
+    }
+
+    @Test func aDryRunIgnoresTheLock() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let otherRun = try RunLock(root: dir)
+        defer { otherRun.release() }
+        let runner = SyncRunner(sink: FakeSyncSink(), calendarManager: FakeCalendarManager(), output: FakeOutput())
+
+        let code = try await runner.run(SyncOptions(dryRun: true), loadTodos: { [] }, loadProjects: { [] })
+
+        #expect(code == 0)
+    }
+
+    @Test func theLockIsReleasedWhenASyncFails() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let sink = FakeSyncSink()
+        sink.requestAccessError = RemindersError("denied")
+        let runner = SyncRunner(sink: sink, calendarManager: FakeCalendarManager(), output: FakeOutput())
+
+        await #expect(throws: RemindersError.self) {
+            try await runner.run(SyncOptions(), loadTodos: { [] }, loadProjects: { [] })
+        }
+
+        try RunLock(root: dir).release()
+    }
 }
 
 @Test func mainReportsADeniedRemindersGrantWithoutATraceback() {

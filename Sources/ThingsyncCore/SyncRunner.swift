@@ -193,6 +193,11 @@ public final class SyncRunner {
         // duplicate -- and before Things or Reminders is even opened.
         try checkForLegacyState()
 
+        // Taken before Things is read, so this run cannot act on a picture
+        // another run has since changed. A dry run writes nothing.
+        let lock = options.dryRun ? nil : try RunLock()
+        defer { lock?.release() }
+
         let todos = try loadTodos()
         let projects = try loadProjects()
         let todoByUUID = Dictionary(uniqueKeysWithValues: todos.map { ($0.uuid, $0) })
