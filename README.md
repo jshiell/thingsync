@@ -84,7 +84,7 @@ thingsync sync             # do it — creates one list per open project
 
 | Flag | Effect |
 |---|---|
-| `--project NAME` | Restrict this run to one project's list, by title. A to-do that has since moved out of that project is left alone rather than implicitly widening scope. An ambiguous name (two projects with the same title) is a hard error, not a silent first match. |
+| `--project NAME` | Restrict this run to one project's list, by title. A to-do that has since moved out of that project is left alone rather than implicitly widening scope. An ambiguous name (two projects with the same title) is a hard error, not a silent first match. So is `Things — Inbox`, since a project with that title has no list of its own. |
 | `--dry-run` | Print the plan and write nothing at all — not even a new list. |
 | `--on-done delete` | Delete finished reminders instead of completing them. |
 | `--allow-bulk` | Authorise completing/deleting more than 10 reminders in one run. |

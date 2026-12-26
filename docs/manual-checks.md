@@ -18,7 +18,7 @@ The command line itself has no automated tests.
 
 ### 3. The process exits after a hung call — open
 Unverified: that a run ends promptly while a Reminders call is still stuck.
-- **Steps:** run `thingsync sync` from a terminal app that has never been asked for Reminders access, and leave the permission prompt unanswered for two minutes.
+- **Steps:** run `thingsync sync` from a terminal app that has Full Disk Access but has never been asked for Reminders access (without Full Disk Access it fails on the Things database before the prompt), and leave the permission prompt unanswered for two minutes.
 - **Expected:** it reports `timed out waiting for the Reminders permission prompt`, returns to the shell, and a second `thingsync sync` is not told another run holds the lock.
 
 ### 4. Rollout — open

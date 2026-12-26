@@ -89,4 +89,6 @@ Planner cycles touch `ProjectsPlanner.swift` and `ProjectsPlannerTests.swift`. R
 ## Deviations
 Commits are named by subject, because signing them changes their hashes.
 - **`--project "Things — Inbox"` is refused** ("Never treat the Inbox list as a project's list", cycle 5). The plan gave such a project no list but didn't say what naming it should do; without this the run would have covered every Inbox to-do, or crashed if the project had none.
+- **Two files touched beyond the cycle's list:** cycle 14 ("Add a lock that lets only one run in at a time") also edits `SyncRunner.swift` to report lock errors; cycle 6 ("Match lists in rebuild-state by the same rule as sync") also edits it to share one helper.
+- **Extra tests after the audit** ("Cover the title-match and split-project guards"). The audit found three correct conditions from cycles 3 and 6 that no test would have caught being removed.
 - **Existing tests renamed as well as edited** ("Give list deletion its own flag", "Replace --yes with --allow-bulk", cycles 17 and 18). Their names mentioned `--yes`.
