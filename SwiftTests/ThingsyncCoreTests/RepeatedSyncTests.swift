@@ -18,6 +18,10 @@ private func tempStateDir() -> URL {
 private let alpha = ThingsProject(uuid: "ALPHA", title: "Alpha", status: "incomplete")
 private let beta = ThingsProject(uuid: "BETA", title: "Beta", status: "incomplete")
 
+private func closed(_ project: ThingsProject) -> ThingsProject {
+    ThingsProject(uuid: project.uuid, title: project.title, status: "completed")
+}
+
 private func todo(_ uuid: String, in project: String?) -> ThingsTodo {
     ThingsTodo(uuid: uuid, title: "to-do \(uuid)", projectUUID: project)
 }
@@ -28,6 +32,21 @@ private func sync(
 ) async throws -> Int32 {
     try await SyncRunner(sink: store, calendarManager: store, output: RecordedOutput())
         .run(options, loadTodos: { todos }, loadProjects: { projects })
+}
+
+/// Alpha is registered to Beta's list, as the old matching rule could leave
+/// it, and still tracks one reminder there.
+private func storeWhereAlphaSharesBetasList(root: URL) throws -> InMemoryReminders {
+    let store = InMemoryReminders(lists: [CalendarRef(id: "SHARED", title: "Beta"), CalendarRef(id: "INBOX", title: fallbackListTitle)])
+    let reminder = store.addReminder(titled: "to-do U1", to: "SHARED", mirroring: "U1")
+    try save(
+        Registry(projects: [
+            "ALPHA": RegistryEntry(calendarID: "SHARED", title: "Alpha"), "BETA": RegistryEntry(calendarID: "SHARED", title: "Beta"),
+        ]), to: registryPath(root: root))
+    try save(
+        State(targetList: "Alpha", items: ["U1": StateEntry(reminderID: reminder, hash: "")], projectUUID: "ALPHA"),
+        to: projectStatePath("ALPHA", root: root))
+    return store
 }
 
 // An extension of the one serialized suite, because these tests change
@@ -49,5 +68,31 @@ extension StateDirectoryEnvironmentTests {
         #expect(store.openReminders(inListTitled: "Beta") == ["to-do U1"])
         #expect(store.reminders == remindersAfterMove)
         #expect(store.createdReminders == 1)
+    }
+
+    @Test func aClosedProjectSharingAListIsForgottenAfterItsRemindersAreClosed() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = try storeWhereAlphaSharesBetasList(root: dir)
+
+        let code = try await sync(store, SyncOptions(assumeYes: true), todos: [], projects: [closed(alpha), beta])
+
+        #expect(code == 0)
+        #expect(store.openReminders(inListTitled: "Beta") == [])
+        #expect(try load(from: registryPath(root: dir)).projects.keys.sorted() == ["BETA"])
+        #expect(!FileManager.default.fileExists(atPath: projectStatePath("ALPHA", root: dir).path))
+        #expect(store.listID(titled: "Beta") == "SHARED")
+    }
+
+    @Test func aDryRunForgetsNothing() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = try storeWhereAlphaSharesBetasList(root: dir)
+
+        try await sync(store, SyncOptions(dryRun: true, assumeYes: true), todos: [], projects: [closed(alpha), beta])
+
+        #expect(store.openReminders(inListTitled: "Beta") == ["to-do U1"])
+        #expect(try load(from: registryPath(root: dir)).projects.keys.sorted() == ["ALPHA", "BETA"])
+        #expect(FileManager.default.fileExists(atPath: projectStatePath("ALPHA", root: dir).path))
     }
 }

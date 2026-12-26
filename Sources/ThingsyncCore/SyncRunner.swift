@@ -364,9 +364,10 @@ public final class SyncRunner {
 
         for action in confirmedDeletions {
             try calendarManager.delete(calendarID: action.calendarID!)
-            try? FileManager.default.removeItem(at: projectStatePath(action.projectUUID))
-            registry.projects.removeValue(forKey: action.projectUUID)
-            try save(registry, to: regPath)
+            try stopTracking(projectUUID: action.projectUUID, registry: &registry)
+        }
+        for action in executedListActions where action.kind == .forgetList {
+            try stopTracking(projectUUID: action.projectUUID, registry: &registry)
         }
 
         let summaryParts = tally.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.value) \($0.key.rawValue)" }
@@ -374,5 +375,11 @@ public final class SyncRunner {
         output.out("")
         output.out("\(summary) (\(skipped) unchanged)")
         return 0
+    }
+
+    private func stopTracking(projectUUID: String, registry: inout Registry) throws {
+        try? FileManager.default.removeItem(at: projectStatePath(projectUUID))
+        registry.projects.removeValue(forKey: projectUUID)
+        try save(registry, to: registryPath())
     }
 }
