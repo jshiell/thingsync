@@ -99,22 +99,13 @@ public func executeSyncActions(
 
     for action in actions {
         let key = stateKeyForUUID[action.uuid]!
+        let ownStateBefore = states[key]
 
         switch action.kind {
         case .create:
             let identifier = try sink.create(calendarID: action.calendarID!, payload: action.payload!)
             states[key]?.items[action.uuid] = StateEntry(reminderID: identifier, hash: action.payload!.contentHash())
         case .move:
-            // Drop any stale record of this to-do under its old project
-            // first: a crash here just means the next run's marker scan
-            // finds the reminder still sitting in its old calendar and
-            // retries the move, never a duplicate.
-            for (otherKey, var otherState) in states where otherKey != key {
-                if otherState.items.removeValue(forKey: action.uuid) != nil {
-                    states[otherKey] = otherState
-                    try persist(otherKey, otherState)
-                }
-            }
             try sink.move(identifier: action.reminderID!, calendarID: action.calendarID!, payload: action.payload!)
             states[key]?.items[action.uuid] = StateEntry(reminderID: action.reminderID!, hash: action.payload!.contentHash())
         case .adopt, .update:
@@ -129,15 +120,50 @@ public func executeSyncActions(
         case .forget:
             states[key]?.items.removeValue(forKey: action.uuid)
         case .skip:
-            tally[action.kind, default: 0] += 1
-            continue
+            if ownStateBefore?.items[action.uuid] == nil {
+                let misplaced = entry(for: action, in: states)
+                states[key]?.items[action.uuid] = misplaced
+            }
         }
 
         tally[action.kind, default: 0] += 1
-        try persist(key, states[key]!)
+        // The to-do's own file first: a crash between the two writes leaves
+        // a second copy, which the next run clears, never a lost entry.
+        if states[key] != ownStateBefore {
+            try persist(key, states[key]!)
+        }
+        try removeEntries(for: action.uuid, exceptIn: key, states: &states, persist: persist)
     }
 
     return tally
+}
+
+/// The record of the reminder `action` refers to, whichever file it is in.
+private func entry(for action: SyncAction, in states: [String?: State]) -> StateEntry? {
+    states.values.compactMap { $0.items[action.uuid] }.first { $0.reminderID == action.reminderID }
+}
+
+/// Clear a to-do from every state file but its own, where it was left when
+/// its project changed.
+private func removeEntries(for uuid: String, exceptIn key: String?, states: inout [String?: State], persist: PersistState) throws {
+    for (otherKey, var otherState) in states where otherKey != key {
+        if otherState.items.removeValue(forKey: uuid) != nil {
+            states[otherKey] = otherState
+            try persist(otherKey, otherState)
+        }
+    }
+}
+
+/// Every known entry by to-do. A to-do recorded in several files uses the
+/// one its own file holds.
+private func mergedItems(_ states: [String?: State], stateKeyForUUID: [String: String?]) -> [String: StateEntry] {
+    var items: [String: StateEntry] = [:]
+    for (key, state) in states {
+        for (uuid, entry) in state.items where items[uuid] == nil || stateKeyForUUID[uuid] == .some(key) {
+            items[uuid] = entry
+        }
+    }
+    return items
 }
 
 /// Orchestrates one `sync` run: legacy-state guard, project selection,
@@ -297,10 +323,7 @@ public final class SyncRunner {
             stateKeyForUUID.updateValue(ownKey, forKey: todo.uuid)
         }
 
-        var items: [String: StateEntry] = [:]
-        for state in states.values {
-            items.merge(state.items) { _, new in new }
-        }
+        let items = mergedItems(states, stateKeyForUUID: stateKeyForUUID)
 
         var markers: [String: ReminderLocation] = [:]
         for scan in scans {

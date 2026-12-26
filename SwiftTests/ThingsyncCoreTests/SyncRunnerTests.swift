@@ -165,3 +165,19 @@ private func manyCompletions(_ count: Int) -> [SyncAction] {
 @Test func yesAuthorisesIt() {
     #expect(refusalForBulkDestruction(manyCompletions(500), assumeYes: true) == nil)
 }
+
+@Test func aMovedTodosNewFileIsWrittenBeforeTheOldOneIsCleared() throws {
+    // A crash between the two writes must leave a copy, not lose the entry.
+    var states: [String?: State] = [
+        "A": State(targetList: "A", items: ["U1": StateEntry(reminderID: "R1", hash: "old")]),
+        "B": State(targetList: "B"),
+    ]
+    var saves: [String?] = []
+
+    _ = try executeSyncActions(
+        [SyncAction(kind: .move, uuid: "U1", payload: payload, reminderID: "R1", calendarID: "CAL-B")],
+        sink: FakeSink(), states: &states, stateKeyForUUID: ["U1": "B"], persist: { key, _ in saves.append(key) }
+    )
+
+    #expect(saves == ["B", "A"])
+}

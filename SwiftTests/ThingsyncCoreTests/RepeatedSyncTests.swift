@@ -124,4 +124,83 @@ extension StateDirectoryEnvironmentTests {
         #expect(store.createdReminders == 1)
         #expect(try load(from: inboxStatePath(root: dir), targetList: fallbackListTitle).items.keys.sorted() == ["U1"])
     }
+
+    private func trackedTodos(_ project: String?, root: URL) throws -> [String] {
+        let path = project.map { projectStatePath($0, root: root) } ?? inboxStatePath(root: root)
+        return try load(from: path, targetList: fallbackListTitle, projectUUID: project).items.keys.sorted()
+    }
+
+    /// Sync a to-do in Alpha, then file its state somewhere else too or instead.
+    private func syncedStoreWithTodosInAlpha(_ todos: [ThingsTodo], root: URL) async throws -> (InMemoryReminders, State) {
+        let store = InMemoryReminders()
+        try await sync(store, todos: todos, projects: [alpha, beta])
+        return (store, try load(from: projectStatePath("ALPHA", root: root), targetList: "Alpha", projectUUID: "ALPHA"))
+    }
+
+    @Test func anUnchangedTodosStateMovesToItsOwnFile() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let todos = [todo("U1", in: "ALPHA")]
+        let (store, state) = try await syncedStoreWithTodosInAlpha(todos, root: dir)
+        try FileManager.default.removeItem(at: projectStatePath("ALPHA", root: dir))
+        try save(State(targetList: "Beta", items: state.items, projectUUID: "BETA"), to: projectStatePath("BETA", root: dir))
+
+        try await sync(store, todos: todos, projects: [alpha, beta])
+
+        #expect(try trackedTodos("ALPHA", root: dir) == ["U1"])
+        #expect(try trackedTodos("BETA", root: dir) == [])
+    }
+
+    @Test func anAdoptedTodosStateMovesToItsOwnFile() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let todos = [todo("U1", in: "ALPHA")]
+        let (store, _) = try await syncedStoreWithTodosInAlpha(todos, root: dir)
+        try FileManager.default.removeItem(at: projectStatePath("ALPHA", root: dir))
+        let stale = ["U1": StateEntry(reminderID: "GONE", hash: "")]
+        try save(State(targetList: "Beta", items: stale, projectUUID: "BETA"), to: projectStatePath("BETA", root: dir))
+
+        try await sync(store, todos: todos, projects: [alpha, beta])
+
+        #expect(try trackedTodos("ALPHA", root: dir) == ["U1"])
+        #expect(try trackedTodos("BETA", root: dir) == [])
+        #expect(store.createdReminders == 1)
+    }
+
+    @Test func aTodosOwnFileWinsOverACopyInAnother() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        // Many to-dos, so picking a file by luck cannot pass.
+        let todos = (1...20).map { todo("U\($0)", in: $0.isMultiple(of: 2) ? "ALPHA" : "BETA") }
+        let store = InMemoryReminders()
+        try await sync(store, todos: todos, projects: [alpha, beta])
+        let written = store.reminders
+        for project in ["ALPHA", "BETA"] {
+            let path = projectStatePath(project, root: dir)
+            var state = try load(from: path, targetList: project, projectUUID: project)
+            for other in todos where other.projectUUID != project {
+                let decoy = store.addReminder(titled: "decoy", to: store.lists[0].id)
+                state.items[other.uuid] = StateEntry(reminderID: decoy, hash: "")
+            }
+            try save(state, to: path)
+        }
+
+        try await sync(store, todos: todos, projects: [alpha, beta])
+
+        #expect(store.reminders.filter { $0.value.title != "decoy" } == written)
+        #expect(try trackedTodos("ALPHA", root: dir).count == 10)
+        #expect(try trackedTodos("BETA", root: dir).count == 10)
+    }
+
+    @Test func aFinishedTodoLeavesEveryStateFile() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let (store, state) = try await syncedStoreWithTodosInAlpha([todo("U1", in: "ALPHA")], root: dir)
+        try save(State(targetList: "Beta", items: state.items, projectUUID: "BETA"), to: projectStatePath("BETA", root: dir))
+
+        try await sync(store, todos: [], projects: [alpha, beta])
+
+        #expect(try trackedTodos("ALPHA", root: dir) == [])
+        #expect(try trackedTodos("BETA", root: dir) == [])
+    }
 }
