@@ -17,6 +17,16 @@ func dateComponents(for date: YearMonthDay?) -> DateComponents? {
     return components
 }
 
+/// The result of an EventKit fetch, which may be nil. An empty list comes
+/// back as an empty array (checked live 2026-12-26), so nil is not "no
+/// reminders": reading it that way would recreate every one of them.
+func requireFetched<T>(_ reminders: [T]?) throws -> [T] {
+    guard let reminders else {
+        throw RemindersError("Reminders returned no result when asked for a list's contents")
+    }
+    return reminders
+}
+
 /// Races `operation` against a deadline, matching Python's `_pump`
 /// timeout -- lost once `_pump` itself was replaced by a continuation
 /// bridge, added back deliberately rather than accepted as a silent
@@ -154,9 +164,9 @@ public final class EventKitCalendarManager: CalendarManaging {
 
     private func fetch(_ predicate: NSPredicate) async throws -> [EKReminder] {
         try await withTimeout(seconds: defaultTimeout, error: RemindersError("timed out scanning Reminders")) {
-            await withCheckedContinuation { continuation in
+            try await withCheckedThrowingContinuation { continuation in
                 self.store.fetchReminders(matching: predicate) { reminders in
-                    continuation.resume(returning: reminders ?? [])
+                    continuation.resume(with: Result { try requireFetched(reminders) })
                 }
             }
         }

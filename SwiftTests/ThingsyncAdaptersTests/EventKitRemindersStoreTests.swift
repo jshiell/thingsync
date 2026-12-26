@@ -22,3 +22,15 @@ import ThingsyncCore
 @Test func noDateYieldsNoComponents() {
     #expect(dateComponents(for: nil) == nil)
 }
+
+@Test func aFetchWithNoResultAtAllIsAnError() {
+    let failed: [String]? = nil
+
+    #expect(throws: RemindersError.self) { try requireFetched(failed) }
+}
+
+@Test func aFetchThatFindsNothingIsNotAnError() throws {
+    let nothing: [String]? = []
+
+    #expect(try requireFetched(nothing) == [])
+}
