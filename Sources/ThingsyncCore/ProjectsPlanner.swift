@@ -67,7 +67,8 @@ private func readLooksImplausible(projects: [ThingsProject], registry: Registry)
 /// just by coming first in Things' order.
 ///
 /// 1. the saved calendar id, while it still resolves. Contents cannot
-///    outrank it: one dragged reminder would hand the project another list;
+///    outrank it: one dragged reminder would hand the project another list.
+///    If two projects saved the same one, the first keeps it;
 /// 2. and 3. `matchUnownedLists`.
 private func resolveCalendars(
     openProjects: [ThingsProject],
@@ -76,10 +77,13 @@ private func resolveCalendars(
 ) -> [String: CalendarInfo] {
     let byID = Dictionary(uniqueKeysWithValues: calendars.map { ($0.calendarID, $0) })
     var resolved: [String: CalendarInfo] = [:]
+    var kept: Set<String> = []
 
     for project in openProjects {
-        guard let savedID = registry.projects[project.uuid]?.calendarID else { continue }
-        resolved[project.uuid] = byID[savedID]
+        guard let savedID = registry.projects[project.uuid]?.calendarID, let calendar = byID[savedID],
+            kept.insert(savedID).inserted
+        else { continue }
+        resolved[project.uuid] = calendar
     }
 
     let recovered = matchUnownedLists(

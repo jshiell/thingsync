@@ -260,3 +260,29 @@ func aListRegisteredToAnotherProjectIsNotRecoveredEvenWithTheRightTitle(ownerSta
 
     #expect(actions.map(\.calendarID) == ["B-EMPTY", "A-HOLDS-OLD"])
 }
+
+private let alphaTookBetasList = Registry(projects: [
+    "ALPHA": RegistryEntry(calendarID: "SHARED", title: "Alpha"),
+    "BETA": RegistryEntry(calendarID: "SHARED", title: "Beta"),
+])
+private let alphaAndBeta = [project(uuid: "ALPHA", title: "Alpha"), project(uuid: "BETA", title: "Beta")]
+
+@Test func twoProjectsRegisteredToOneListAreGivenOneEach() {
+    let cal = calendar(calendarID: "SHARED", title: "Alpha", attested: ["ALPHA", "BETA"])
+
+    let actions = planLists(projects: alphaAndBeta, registry: alphaTookBetasList, calendars: [cal])
+
+    #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "ALPHA"), Kind(kind: .createList, projectUUID: "BETA")])
+}
+
+@Test func theProjectThatLosesASharedListGoesBackToItsOriginalByTitle() {
+    let calendars = [
+        calendar(calendarID: "SHARED", title: "Alpha", attested: ["ALPHA", "BETA"]),
+        calendar(calendarID: "ORIGINAL", title: "Beta"),
+    ]
+
+    let actions = planLists(projects: alphaAndBeta, registry: alphaTookBetasList, calendars: calendars)
+
+    #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "ALPHA"), Kind(kind: .adoptList, projectUUID: "BETA")])
+    #expect(actions.map(\.calendarID) == ["SHARED", "ORIGINAL"])
+}
