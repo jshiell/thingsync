@@ -4,7 +4,7 @@
 
 Things 3 holds the authoritative task list; Apple Reminders is what's reachable from
 Siri, Apple Watch, CarPlay and shared lists. thingsync is a one-way mirror,
-Things → Reminders, run manually. Both the single-list build and the per-project
+Things → Reminders, run by hand or by a launch agent. Both the single-list build and the per-project
 build described below are shipped — see `README.md` for the user-facing contract,
 permissions, usage and limitations. This document is a condensed design recap, kept
 only for the reasoning that doesn't belong in either the code or the README.
@@ -17,15 +17,17 @@ only for the reasoning that doesn't belong in either the code or the README.
 |---|---|
 | Direction | One-way, Things → Reminders. Reminders is disposable output. |
 | Scope | All open (incomplete, non-trashed) to-dos. |
-| Trigger | Manual CLI. No launchd agent — see `README.md` § Permissions for why. |
+| Trigger | CLI, run by hand or every five minutes by a launch agent — see `README.md` § "Running it in the background". The agent gets neither permission flag. |
 | Stack | Native Swift (Swift Package Manager, `.macOS(.v14)`); a direct SQLite reader (reverse-engineered from `things.py`'s own schema and queries, since Things' schema itself isn't documented anywhere else) to read, EventKit to write. Originally Python 3.14 via `uv`/`mise` with `things.py`/PyObjC; ported for distribution and to remove the main obstacle to a future background agent (see Context, and `README.md`'s Development section). |
 | Identity (reminder) | Things UUID written **in band** on each reminder; the state file is only a cache. |
 | Identity (list) | Tracked by the project's Things UUID via a persistent registry, not by title. A rename in Things renames the list in place. |
-| List identity recovery order | Scan the calendar's own contents for this project's markers first; an unambiguous last-known-title match second; `calendarIdentifier` cache is a fast-path only, never sole truth. |
+| List identity recovery order | The saved `calendarIdentifier` while it resolves; then contents and title together; then an unambiguous title alone; otherwise a new list. Contents never outrank the saved ID, because one dragged reminder would hand over a whole list (`docs/plans/1-safe-list-ownership.md`). |
 | To-dos with no project | One fixed fallback list, `Things — Inbox`. |
 | A project completed/cancelled/deleted in Things | Its Reminders list is deleted — but only once a full scan (including completed reminders) proves every reminder in it is thingsync's own; any hand-made reminder found refuses the deletion and reports it, every run, until resolved by hand. |
 | CLI surface | `sync` fans out across every open project automatically. `--project NAME` restricts a run to one project's list; a to-do that has since moved out of that project is left alone rather than implicitly widening scope. Ambiguous `--project` names are a hard error. |
 | Empty projects | Every open project gets a list immediately, even with zero open to-dos. |
+| Bulk limit | Completing or deleting more than 10 reminders needs `--allow-bulk`. Without it only the closures and list deletions are held back, and the run exits 1. |
+| Overlapping runs | A non-blocking `flock` on `sync.lock` in the state folder; the second run exits 1. |
 | List deletion gate | Always requires `--allow-list-deletion`, independent of the destructive-action count — bigger blast radius than completing one reminder. |
 
 ### Verified facts
@@ -43,7 +45,8 @@ only for the reasoning that doesn't belong in either the code or the README.
 | `EKReminder.setCalendar_` + save moves a reminder, preserving `URL` and `calendarItemIdentifier` | **Yes** — verified live 2026-08-23 |
 | `predicateForCompletedRemindersWithCompletionDateStarting_ending_calendars_` returns completed reminders with `URL()` intact | **Yes** — verified live 2026-08-23 |
 | `saveCalendar_commit_error_` can rename an existing iCloud list in place; `removeCalendar_commit_error_` deletes one | **Yes** — verified live 2026-08-23 |
-| `EKCalendar.calendarIdentifier` survives a full iCloud resync | **Unverified** (non-gating) — contents-based recovery means nothing downstream depends on the answer |
+| `EKCalendar.calendarIdentifier` survives a full iCloud resync | **Unverified** (non-gating) — if it changes, the list is found again by contents and title |
+| An EventKit fetch that finds nothing returns an empty array, not nil | **Yes** — verified live 2026-12-26, for an empty list and for completed reminders in a list with none. What a nil result means is **unverified**; it is treated as an error. |
 | A signed Mach-O app bundle (fork/exec C shim, own `Info.plist`) becomes its own TCC "responsible process", distinct from its parent/launcher | **Yes** — verified live 2026-08-31 (macOS with a self-signed "thingsync local signer" code-signing identity). `thingsync doctor` run inside the bundle reports `Responsible host process: TCCSpike`, not any ancestor. |
 | EventKit Reminders full-access grant persists across a rebuild (different CDHash, same stable signing identity) | **Yes** — verified live 2026-08-31, no re-prompt |
 | EventKit Reminders full-access grant persists across a `launchd`-triggered launch (`launchctl kickstart`, no terminal ancestor) | **Yes** — verified live 2026-08-31, both via direct `ProgramArguments` exec and via `open -W -a` |
@@ -68,10 +71,10 @@ and its trade-offs.
 ### Known limitations this design accepts
 
 - List identity recovery is weaker than reminder identity recovery: there is no
-  in-band marker field on `EKCalendar`. An identifier rotation on an *empty* list, with
-  no title match either, is genuinely unrecoverable and creates a second list.
+  in-band marker field on `EKCalendar`. If the saved identifier stops resolving and the
+  title doesn't match either, a second list is created.
 - A user with 100+ open Things projects gets 100+ Reminders lists. Not addressed by
   this design; flagged as an open product question if it becomes a real problem, not
   solved speculatively here.
-- `rebuild-state`'s project-grouping cannot attribute a wholly empty mirrored list back
-  to a project; it is left for the operator to resolve by hand.
+- `rebuild-state` only matches lists by an open project's current title; anything else is
+  left for the operator to resolve by hand.

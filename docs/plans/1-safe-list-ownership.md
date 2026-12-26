@@ -87,3 +87,6 @@ Planner cycles touch `ProjectsPlanner.swift` and `ProjectsPlannerTests.swift`. R
 - These change because the flag itself changes. No other existing test should need editing.
 
 ## Deviations
+Commits are named by subject, because signing them changes their hashes.
+- **`--project "Things — Inbox"` is refused** ("Never treat the Inbox list as a project's list", cycle 5). The plan gave such a project no list but didn't say what naming it should do; without this the run would have covered every Inbox to-do, or crashed if the project had none.
+- **Existing tests renamed as well as edited** ("Give list deletion its own flag", "Replace --yes with --allow-bulk", cycles 17 and 18). Their names mentioned `--yes`.

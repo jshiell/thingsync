@@ -121,7 +121,10 @@ opens the to-do. State lives under `~/.local/state/thingsync/` (set
 `THINGSYNC_STATE_DIR` to move it) and is only ever a fast-path cache:
 `projects/<project-uuid>.json` per project, `inbox.json` for the fallback list,
 and `_projects.json` — the registry mapping each project UUID to the Reminders
-list currently mirroring it.
+list currently mirroring it. `sync.lock` in the same folder stops two runs
+overlapping: a second `sync` or `rebuild-state` exits with an error instead of
+waiting. Runs using different `THINGSYNC_STATE_DIR` values don't exclude each
+other.
 
 **Whether the marker itself survives an actual iCloud full resync is unverified.**
 The design assumes it does — that's the whole reason `calendarItemIdentifier` (which
@@ -146,17 +149,31 @@ Consequences worth knowing:
 `EKReminder` has a `URL` field to carry the marker above. `EKCalendar` — a
 Reminders list — has no such field: no notes, no URL, nothing writable that
 isn't user-visible. So a project's list can't carry an in-band marker at all,
-and its identity has to be recovered a different way:
+and has to be found another way. Each step is finished for every open project
+before the next begins:
 
-1. **Contents first.** Does a list's *contents* carry markers for this
-   project's to-dos? This is the same scan `rebuild-state` already needs, so
-   it costs nothing extra.
-2. **Title, only as a last resort**, and only when a list is completely empty
-   of markers — there is nothing else left to go on. Things allows two
-   projects to share a title, so this step refuses to guess when more than one
-   existing list matches.
-3. **The cached calendar ID** (in `_projects.json`) is a fast path only, the
-   same role the cached reminder ID plays above — never trusted on its own.
+1. **The saved list ID** (in `_projects.json`), for as long as it still
+   resolves. A list's contents can't override it: dragging one reminder into
+   another list must not hand that list over. If two projects have saved the
+   same list, the first in Things' order keeps it.
+2. **Contents and title together.** The list holds this project's to-dos *and*
+   has the project's current title, or the last one thingsync gave it. Under
+   that older title, a hand-made reminder rules the list out.
+3. **Title alone**, only when exactly one list matches and it holds no other
+   project's to-dos.
+4. Otherwise a new list is created. That can leave an old, empty list behind
+   for you to delete, which is safer than taking over the wrong one.
+
+Steps 2 and 3 skip any list registered to another project. The
+`Things — Inbox` list is never treated as a project's list, so a project with
+that exact title gets no list of its own: each run says so, and its to-dos go
+to the Inbox list.
+
+`rebuild-state` has no saved IDs to trust, so it uses steps 2 and 3 with
+current titles only. A project renamed in Things since the last sync therefore
+gets a new list after a rebuild. If one project's reminders are spread over
+several lists it reports them and records nothing; the next sync gathers them
+into one list. Closed projects' lists are reported and left alone.
 
 ### Deleting a project's list
 
@@ -172,6 +189,16 @@ deletion also always requires `--allow-list-deletion`, independent of the usual
 completion/deletion threshold: it's a bigger blast radius than completing one
 reminder, since it also erases that project's completed-reminder history.
 
+If another project is using the closed project's list, the list stays and
+thingsync just stops tracking the closed project.
+
+### Runs over the 10-reminder limit
+
+Without `--allow-bulk`, a run that would complete or delete more than 10
+reminders leaves all of those alone, deletes no lists, does everything else and
+exits 1. The held reminders stay tracked, so a later run with the flag closes
+them.
+
 ## Migrating from the single-list version
 
 If you used the flat single-list version of thingsync before, `sync` will
@@ -182,14 +209,33 @@ upgrade itself can't silently duplicate your entire list — the old, now
 unwatched state file would otherwise sit there forever while every to-do got
 mirrored again into a brand new list.
 
-## Why there is no scheduled/launchd version
+## Running it in the background
 
-Not packaging laziness. If the responsible process's `Info.plist` has no
-`NSRemindersFullAccessUsageDescription`, TCC denies **synchronously, with no
-prompt and no System Settings entry**. Terminals carry the necessary usage
-strings; launchd, cron and ssh contexts do not. A scheduled version needs a
-signed app bundle carrying its own usage strings — a different piece of work, not
-a flag.
+`org.infernus.thingsync.sync.plist` is a launch agent that runs `sync` at login
+and every five minutes, logging to `/tmp/thingsync.log`. The path to the binary
+in it is specific to one machine, so edit that first.
+
+The agent passes neither permission flag, so it never deletes a list and never
+closes more than 10 reminders in one run. When it holds something back, only
+the log says so; run `sync` by hand with the flags to finish the job.
+
+Install the binary and the plist together, and sync by hand once before loading
+the agent:
+
+```sh
+./scripts/build-and-sign.sh
+thingsync sync --dry-run
+thingsync sync
+cp org.infernus.thingsync.sync.plist ~/Library/LaunchAgents/
+launchctl enable gui/$(id -u)/org.infernus.thingsync.sync
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.infernus.thingsync.sync.plist
+```
+
+macOS decides privacy access by the program responsible for the run, which under
+launchd is thingsync itself rather than your terminal. Early tests with a
+wrapper app found its access to the Things database did not last between runs
+(see `scheduled-task-work.md`), but the agent in this repo has since run
+repeatedly without being refused. If yours is refused, the log will show it.
 
 ## Limitations
 
@@ -215,14 +261,14 @@ a flag.
   spurious update. Harmless.
 - Things must have been launched at least once on this Mac.
 - **List identity recovery is weaker than reminder identity recovery** (see
-  above): an identifier rotation on a list that is also completely empty, with
-  no title match either, is genuinely unrecoverable and creates a second list.
+  above): if a list's saved ID stops resolving and its title doesn't match
+  either, thingsync creates a second list and moves the reminders there.
 - **A user with 100+ open Things projects gets 100+ Reminders lists.** Not
   addressed here — flagged as an open product question if it becomes a real
   problem in practice, not solved speculatively.
-- **`rebuild-state` can't attribute a wholly empty, unmarked list back to a
-  project** by contents; if its title doesn't match one either, it's reported
-  and left for you to resolve by hand.
+- **`rebuild-state` only matches a list whose title is an open project's
+  current title.** Anything else is reported and left for you to resolve by
+  hand.
 
 ## Development
 

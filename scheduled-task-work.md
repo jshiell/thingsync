@@ -1,5 +1,12 @@
 # Scheduled/recurring sync — findings
 
+> **Outdated, kept as a record.** A launch agent has shipped since
+> (`org.infernus.thingsync.sync.plist`, 2026-09-05) and runs the signed binary
+> directly. `/tmp/thingsync.log` shows 17 runs on 2026-12-26 with no refusals,
+> so the blocker described below did not stop it. Why the outcome differs from
+> the wrapper-app test was not investigated. See README.md § "Running it in the
+> background".
+
 Investigated setting up a recurring sync task for thingsync (2026-08-30).
 
 ## Why a plain launchd/cron job won't work
