@@ -182,3 +182,53 @@ private func kinds(_ actions: [ListAction]) -> [Kind] {
     #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "P1")])
     #expect(actions[0].calendarID == "C1")
 }
+
+private let staleWebsite = Registry(projects: ["P1": RegistryEntry(calendarID: "STALE-ID", title: "Website")])
+
+@Test func aListWithTheWrongTitleIsNotRecoveredByContentsAlone() {
+    let cal = calendar(calendarID: "OTHER", title: "Holiday", attested: ["P1"])
+
+    let actions = planLists(projects: [project()], registry: staleWebsite, calendars: [cal])
+
+    #expect(kinds(actions) == [Kind(kind: .createList, projectUUID: "P1")])
+}
+
+@Test(arguments: ["incomplete", "completed"])
+func aListRegisteredToAnotherProjectIsNotRecoveredEvenWithTheRightTitle(ownerStatus: String) {
+    var reg = staleWebsite
+    reg.projects["OWNER"] = RegistryEntry(calendarID: "OWNED", title: "Website")
+    let cal = calendar(calendarID: "OWNED", attested: ["P1"])
+
+    let actions = planLists(
+        projects: [project(), project(uuid: "OWNER", status: ownerStatus)], registry: reg, calendars: [cal]
+    )
+
+    #expect(kinds(actions).first == Kind(kind: .createList, projectUUID: "P1"))
+}
+
+@Test func aHandMadeReminderBlocksRecoveryByTheLastRegisteredTitle() {
+    let cal = calendar(calendarID: "MIXED", attested: ["P1"], foreign: true)
+
+    let actions = planLists(projects: [project(title: "New Name")], registry: staleWebsite, calendars: [cal])
+
+    #expect(kinds(actions) == [Kind(kind: .createList, projectUUID: "P1")])
+}
+
+@Test func aRenamedProjectRecoversItsListByTheLastRegisteredTitle() {
+    let cal = calendar(calendarID: "NEW-ID", attested: ["P1"])
+
+    let actions = planLists(projects: [project(title: "New Name")], registry: staleWebsite, calendars: [cal])
+
+    #expect(kinds(actions) == [Kind(kind: .adoptList, projectUUID: "P1")])
+    #expect(actions[0].calendarID == "NEW-ID")
+}
+
+@Test func aSharedListWithTheCurrentTitleIsStillRecovered() {
+    // Another project's reminder and a hand-made one are both in it.
+    let cal = calendar(calendarID: "NEW-ID", attested: ["P1", "P2"], foreign: true)
+
+    let actions = planLists(projects: [project()], registry: staleWebsite, calendars: [cal])
+
+    #expect(kinds(actions) == [Kind(kind: .adoptList, projectUUID: "P1")])
+    #expect(actions[0].calendarID == "NEW-ID")
+}

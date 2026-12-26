@@ -66,7 +66,7 @@ private func readLooksImplausible(projects: [ThingsProject], registry: Registry)
 ///
 /// 1. the saved calendar id, while it still resolves. Contents cannot
 ///    outrank it: one dragged reminder would hand the project another list;
-/// 2. a marker match, from the global scan grouped by calendar;
+/// 2. contents and title together, among calendars nobody else owns;
 /// 3. an unambiguous title match among calendars not already claimed this
 ///    run — the last, weakest resort, since Things allows duplicate
 ///    project titles.
@@ -81,8 +81,12 @@ private func resolveCalendar(
         return saved
     }
 
-    let attested = calendars.filter { $0.attestedProjectUUIDs.contains(projectUUID) }
-    if let match = attested.min(by: { $0.calendarID < $1.calendarID }) {
+    let recoverable = calendars.filter { calendar in
+        !claimed.contains(calendar.calendarID)
+            && calendar.attestedProjectUUIDs.contains(projectUUID)
+            && titleSupportsRecovery(of: calendar, currentTitle: title, registeredTitle: entry?.title)
+    }
+    if let match = recoverable.min(by: { $0.calendarID < $1.calendarID }) {
         return match
     }
 
@@ -92,6 +96,14 @@ private func resolveCalendar(
     }
 
     return nil
+}
+
+/// Markers alone never identify a list, since a reminder can be dragged
+/// anywhere. The title must agree too, and an old title counts only while
+/// nobody has added reminders of their own.
+private func titleSupportsRecovery(of calendar: CalendarInfo, currentTitle: String, registeredTitle: String?) -> Bool {
+    if calendar.title == currentTitle { return true }
+    return calendar.title == registeredTitle && !calendar.hasForeignReminder
 }
 
 /// Decide what to do about every project's list, and every registered list
