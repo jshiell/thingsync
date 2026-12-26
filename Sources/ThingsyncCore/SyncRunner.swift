@@ -48,8 +48,8 @@ func calendarInfos(existingCalendars: [CalendarRef], scans: [CalendarScan], todo
     }
 }
 
-/// Maps a thrown error onto the same "State error: …" / "Reminders error:
-/// …" stderr line and exit code `main()` uses, regardless of which command
+/// Maps a thrown error onto the same "State error: …" / "Lock error: …" /
+/// "Reminders error: …" stderr line and exit code `main()` uses, regardless of which command
 /// (sync or rebuild-state) raised it -- both funnel through the identical
 /// top-level catch in Python.
 public func errorReport(for error: Error) -> (message: String, code: Int32)? {
@@ -58,6 +58,9 @@ public func errorReport(for error: Error) -> (message: String, code: Int32)? {
     }
     if let error = error as? StateError {
         return ("State error: \(error)", 1)
+    }
+    if let error = error as? RunLockError {
+        return ("Lock error: \(error)", 1)
     }
     if let error = error as? RemindersError {
         return ("Reminders error: \(error)", 1)
