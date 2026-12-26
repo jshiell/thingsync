@@ -286,7 +286,7 @@ extension StateDirectoryEnvironmentTests {
         #expect(sink.calls == [])
     }
 
-    @Test func aListDeletionIsRefusedAndReportedWithoutYes() async throws {
+    @Test func aListDeletionIsRefusedAndReportedWithoutItsFlag() async throws {
         let dir = tempStateDir()
         defer { unsetenv(stateDirEnvironmentVariable) }
         try save(Registry(projects: ["P1": RegistryEntry(calendarID: "CAL-P1", title: "Website")]), to: registryPath(root: dir))
@@ -304,7 +304,7 @@ extension StateDirectoryEnvironmentTests {
 
         #expect(code == 0)
         #expect(manager.deleted == [])
-        #expect(output.outLines.contains { $0.contains("--yes") })
+        #expect(output.outLines.contains { $0.contains("--allow-list-deletion") })
     }
 
     @Test func aConfirmedListDeletionRemovesTheListAndItsState() async throws {
@@ -318,7 +318,7 @@ extension StateDirectoryEnvironmentTests {
         let runner = SyncRunner(sink: sink, calendarManager: manager, output: FakeOutput())
 
         let code = try await runner.run(
-            SyncOptions(assumeYes: true),
+            SyncOptions(allowListDeletion: true),
             loadTodos: { [] },
             loadProjects: { [ThingsProject(uuid: "P1", title: "Website", status: "completed")] }
         )
@@ -418,6 +418,22 @@ extension StateDirectoryEnvironmentTests {
         }
 
         try RunLock(root: dir).release()
+    }
+
+    @Test func bulkPermissionAloneDoesNotDeleteLists() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        try save(Registry(projects: ["P1": RegistryEntry(calendarID: "CAL-P1", title: "Website")]), to: registryPath(root: dir))
+        let manager = FakeCalendarManager(calendars: [CalendarRef(id: "CAL-P1", title: "Website"), fallbackCalendar()])
+        let runner = SyncRunner(sink: FakeSyncSink(), calendarManager: manager, output: FakeOutput())
+
+        _ = try await runner.run(
+            SyncOptions(assumeYes: true),
+            loadTodos: { [] },
+            loadProjects: { [ThingsProject(uuid: "P1", title: "Website", status: "completed")] }
+        )
+
+        #expect(manager.deleted == [])
     }
 }
 

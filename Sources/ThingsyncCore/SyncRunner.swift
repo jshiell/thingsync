@@ -7,12 +7,17 @@ public struct SyncOptions: Sendable {
     public var dryRun: Bool
     public var onDone: OnDone
     public var assumeYes: Bool
+    /// Permission to delete closed projects' lists, however few there are.
+    public var allowListDeletion: Bool
 
-    public init(project: String? = nil, dryRun: Bool = false, onDone: OnDone = .complete, assumeYes: Bool = false) {
+    public init(
+        project: String? = nil, dryRun: Bool = false, onDone: OnDone = .complete, assumeYes: Bool = false, allowListDeletion: Bool = false
+    ) {
         self.project = project
         self.dryRun = dryRun
         self.onDone = onDone
         self.assumeYes = assumeYes
+        self.allowListDeletion = allowListDeletion
     }
 }
 
@@ -74,7 +79,7 @@ private let destructiveThreshold = 10
 ///
 /// A planner bug or a half-read database should not be able to silently
 /// empty someone's reminders. List deletion has its own, separate gate: it
-/// always needs `--yes`, regardless of how many lists are involved.
+/// always needs `--allow-list-deletion`, however few lists are involved.
 public func refusalForBulkDestruction(_ actions: [SyncAction], assumeYes: Bool) -> String? {
     if assumeYes { return nil }
 
@@ -366,10 +371,10 @@ public final class SyncRunner {
         let skipped = reminderActions.count - interesting.count
 
         let deletions = executedListActions.filter { $0.kind == .deleteList }
-        let confirmedDeletions = options.assumeYes ? deletions : []
-        if !deletions.isEmpty, !options.assumeYes {
+        let confirmedDeletions = options.allowListDeletion ? deletions : []
+        if !options.allowListDeletion {
             for action in deletions {
-                output.out("  refused  \(pythonRepr(action.title)): list deletion always needs --yes")
+                output.out("  refused  \(pythonRepr(action.title)): list deletion always needs --allow-list-deletion")
             }
         }
 

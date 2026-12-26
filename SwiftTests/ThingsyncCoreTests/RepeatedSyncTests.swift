@@ -75,7 +75,7 @@ extension StateDirectoryEnvironmentTests {
         defer { unsetenv(stateDirEnvironmentVariable) }
         let store = try storeWhereAlphaSharesBetasList(root: dir)
 
-        let code = try await sync(store, SyncOptions(assumeYes: true), todos: [], projects: [closed(alpha), beta])
+        let code = try await sync(store, SyncOptions(allowListDeletion: true), todos: [], projects: [closed(alpha), beta])
 
         #expect(code == 0)
         #expect(store.openReminders(inListTitled: "Beta") == [])
@@ -89,7 +89,7 @@ extension StateDirectoryEnvironmentTests {
         defer { unsetenv(stateDirEnvironmentVariable) }
         let store = try storeWhereAlphaSharesBetasList(root: dir)
 
-        try await sync(store, SyncOptions(dryRun: true, assumeYes: true), todos: [], projects: [closed(alpha), beta])
+        try await sync(store, SyncOptions(dryRun: true, allowListDeletion: true), todos: [], projects: [closed(alpha), beta])
 
         #expect(store.openReminders(inListTitled: "Beta") == ["to-do U1"])
         #expect(try load(from: registryPath(root: dir)).projects.keys.sorted() == ["ALPHA", "BETA"])
