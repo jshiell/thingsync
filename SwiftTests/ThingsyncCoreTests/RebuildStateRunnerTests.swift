@@ -176,4 +176,60 @@ extension StateDirectoryEnvironmentTests {
         let recovered = try load(from: inboxStatePath(root: dir), targetList: fallbackListTitle, projectUUID: nil)
         #expect(recovered.items == ["U1": StateEntry(reminderID: "R1", hash: "")])
     }
+
+    @Test func anInboxListHoldingAFiledTodoStaysTheInbox() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let manager = FakeCalendarManager(
+            calendars: [CalendarRef(id: "CAL-P1", title: "Website"), fallbackCalendar()],
+            scans: [
+                CalendarScan(calendarID: "INBOX", title: fallbackListTitle, marked: ["FILED": "R1", "LOOSE": "R2"], hasForeignReminder: false)
+            ]
+        )
+        let runner = RebuildStateRunner(sink: FakeSink(), calendarManager: manager, output: FakeOutput())
+
+        _ = try await runner.run(
+            loadTodos: { [ThingsTodo(uuid: "FILED", title: "a", projectUUID: "P1"), ThingsTodo(uuid: "LOOSE", title: "b")] },
+            loadProjects: { [ThingsProject(uuid: "P1", title: "Website", status: "incomplete")] }
+        )
+
+        #expect(try load(from: registryPath(root: dir)).projects["P1"]?.calendarID == "CAL-P1")
+        let inbox = try load(from: inboxStatePath(root: dir), targetList: fallbackListTitle, projectUUID: nil)
+        #expect(inbox.items == ["LOOSE": StateEntry(reminderID: "R2", hash: "")])
+    }
+
+    @Test func aPersonalListHoldingADraggedReminderIsLeftAlone() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let manager = FakeCalendarManager(
+            calendars: [CalendarRef(id: "MINE", title: "Personal"), fallbackCalendar()],
+            scans: [CalendarScan(calendarID: "MINE", title: "Personal", marked: ["U1": "R1"], hasForeignReminder: true)]
+        )
+        let output = FakeOutput()
+        let runner = RebuildStateRunner(sink: FakeSink(), calendarManager: manager, output: output)
+
+        _ = try await runner.run(
+            loadTodos: { [ThingsTodo(uuid: "U1", title: "a", projectUUID: "P1")] },
+            loadProjects: { [ThingsProject(uuid: "P1", title: "Website", status: "incomplete")] }
+        )
+
+        #expect(try load(from: registryPath(root: dir)).projects["P1"] == nil)
+        #expect(output.outLines.contains { $0.contains("Personal") && !$0.contains("no markers") })
+    }
+
+    @Test func anEmptyListTitledLikeAClosedProjectIsLeftAlone() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let manager = FakeCalendarManager(calendars: [CalendarRef(id: "CAL-P1", title: "Website"), fallbackCalendar()])
+        let output = FakeOutput()
+        let runner = RebuildStateRunner(sink: FakeSink(), calendarManager: manager, output: output)
+
+        _ = try await runner.run(
+            loadTodos: { [] },
+            loadProjects: { [ThingsProject(uuid: "P1", title: "Website", status: "completed")] }
+        )
+
+        #expect(try load(from: registryPath(root: dir)).projects["P1"] == nil)
+        #expect(output.outLines.contains { $0.contains("Website") })
+    }
 }

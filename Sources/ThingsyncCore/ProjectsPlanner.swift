@@ -58,7 +58,7 @@ public struct CalendarInfo: Hashable, Sendable {
 
 /// The Inbox list belongs to to-dos with no project, so it is never a
 /// project's list, whatever the registry or its contents say.
-private func isInboxList(_ calendar: CalendarInfo) -> Bool {
+func isInboxList(_ calendar: CalendarInfo) -> Bool {
     calendar.title == fallbackListTitle
 }
 

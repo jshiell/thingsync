@@ -36,7 +36,7 @@ public func selectProject(_ projects: [ThingsProject], named name: String) -> Pr
     return .found(matches[0])
 }
 
-private func calendarInfos(existingCalendars: [CalendarRef], scans: [CalendarScan], todoByUUID: [String: ThingsTodo]) -> [CalendarInfo] {
+func calendarInfos(existingCalendars: [CalendarRef], scans: [CalendarScan], todoByUUID: [String: ThingsTodo]) -> [CalendarInfo] {
     zip(existingCalendars, scans).map { _, scan in
         let attested = Set(
             scan.marked.keys.compactMap { uuid -> String? in
