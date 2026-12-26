@@ -254,16 +254,14 @@ public final class SyncRunner {
             calendarForProject[.inbox] = fallbackCalendar.id
         }
 
-        // A todo/project race between the two Things reads (each its own
-        // transaction) could leave a todo pointing at a project this run
-        // never planned a list for. Route it to the fallback rather than
-        // crashing the whole sync over a to-do that will resolve itself
-        // next run.
-        for todo in todos {
-            let key = ProjectKey(projectUUID: todo.projectUUID)
-            if calendarForProject[key] == nil {
-                calendarForProject[key] = calendarForProject[.inbox]
-            }
+        // A to-do's project may have no list this run: it closed with the
+        // to-do still open, it has the Inbox list's title, or it appeared
+        // between the two Things reads (each its own transaction). Such a
+        // to-do goes to the Inbox list, and its state goes with it.
+        var projectsUsingInbox: Set<String> = []
+        for projectUUID in Set(todos.compactMap(\.projectUUID)) where calendarForProject[.project(projectUUID)] == nil {
+            calendarForProject[.project(projectUUID)] = calendarForProject[.inbox]
+            projectsUsingInbox.insert(projectUUID)
         }
 
         // Phase 3: state loading and reminder planning.
@@ -295,7 +293,8 @@ public final class SyncRunner {
         }
 
         for todo in todos {
-            stateKeyForUUID[todo.uuid] = todo.projectUUID
+            let ownKey = todo.projectUUID.flatMap { projectsUsingInbox.contains($0) ? nil : $0 }
+            stateKeyForUUID.updateValue(ownKey, forKey: todo.uuid)
         }
 
         var items: [String: StateEntry] = [:]

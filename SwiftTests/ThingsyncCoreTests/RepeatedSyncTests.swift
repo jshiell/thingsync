@@ -95,4 +95,33 @@ extension StateDirectoryEnvironmentTests {
         #expect(try load(from: registryPath(root: dir)).projects.keys.sorted() == ["ALPHA", "BETA"])
         #expect(FileManager.default.fileExists(atPath: projectStatePath("ALPHA", root: dir).path))
     }
+
+    @Test func aTodoInAnUnknownProjectIsTrackedInTheInbox() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders()
+        let todos = [todo("U1", in: "NEVER-SEEN")]
+
+        try await sync(store, todos: todos, projects: [alpha])
+        try await sync(store, todos: todos, projects: [alpha])
+
+        #expect(store.openReminders(inListTitled: fallbackListTitle) == ["to-do U1"])
+        #expect(store.createdReminders == 1)
+        #expect(try load(from: inboxStatePath(root: dir), targetList: fallbackListTitle).items.keys.sorted() == ["U1"])
+    }
+
+    @Test func anOpenTodoInAClosedProjectIsTrackedInTheInbox() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders()
+        let todos = [todo("U1", in: "ALPHA")]
+        try await sync(store, todos: todos, projects: [alpha])
+
+        try await sync(store, todos: todos, projects: [closed(alpha)])
+        try await sync(store, todos: todos, projects: [closed(alpha)])
+
+        #expect(store.openReminders(inListTitled: fallbackListTitle) == ["to-do U1"])
+        #expect(store.createdReminders == 1)
+        #expect(try load(from: inboxStatePath(root: dir), targetList: fallbackListTitle).items.keys.sorted() == ["U1"])
+    }
 }
