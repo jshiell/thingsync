@@ -22,8 +22,9 @@ private let registryFilename = "_projects.json"
 
 /// What we recorded about one project's list.
 ///
-/// `calendarID` is a fast path only, never the key: it is cross-checked (or
-/// recovered) by scanning calendar contents for the project's markers.
+/// `calendarID` identifies the list for as long as it resolves. Once it does
+/// not (a full iCloud sync can discard it), the list is recovered from its
+/// contents and title.
 public struct RegistryEntry: Hashable, Sendable {
     public let calendarID: String?
     public let title: String

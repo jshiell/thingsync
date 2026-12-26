@@ -151,3 +151,34 @@ private func kinds(_ actions: [ListAction]) -> [Kind] {
 
     #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "P1"), Kind(kind: .deleteList, projectUUID: "P2")])
 }
+
+@Test func aProjectKeepsItsOwnListWhenAnotherListHoldsItsTodo() {
+    let reg = Registry(projects: [
+        "ALPHA": RegistryEntry(calendarID: "C-ALPHA", title: "Alpha"),
+        "BETA": RegistryEntry(calendarID: "C-BETA", title: "Beta"),
+    ])
+    let calendars = [
+        calendar(calendarID: "C-ALPHA", title: "Alpha", attested: ["BETA"]),
+        calendar(calendarID: "C-BETA", title: "Beta"),
+    ]
+
+    let actions = planLists(
+        projects: [project(uuid: "ALPHA", title: "Alpha"), project(uuid: "BETA", title: "Beta")], registry: reg, calendars: calendars
+    )
+
+    #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "ALPHA"), Kind(kind: .keep, projectUUID: "BETA")])
+    #expect(actions.map(\.calendarID) == ["C-ALPHA", "C-BETA"])
+}
+
+@Test func draggingAReminderIntoAPersonalListDoesNotClaimThatList() {
+    let reg = Registry(projects: ["P1": RegistryEntry(calendarID: "C1", title: "Website")])
+    let calendars = [
+        calendar(),
+        calendar(calendarID: "MINE", title: "Personal", attested: ["P1"], foreign: true),
+    ]
+
+    let actions = planLists(projects: [project()], registry: reg, calendars: calendars)
+
+    #expect(kinds(actions) == [Kind(kind: .keep, projectUUID: "P1")])
+    #expect(actions[0].calendarID == "C1")
+}

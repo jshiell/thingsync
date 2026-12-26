@@ -62,11 +62,11 @@ private func readLooksImplausible(projects: [ThingsProject], registry: Registry)
     return Double(seen) < Double(known) * implausibleReadRatio
 }
 
-/// Recover the calendar mirroring `projectUUID`, contents first.
+/// Find the calendar mirroring `projectUUID`, saved id first.
 ///
-/// 1. an unambiguous marker match, from the global scan grouped by calendar;
-/// 2. the cached calendar id, but only once contents evidence is absent —
-///    it is a fast path, never sole truth;
+/// 1. the saved calendar id, while it still resolves. Contents cannot
+///    outrank it: one dragged reminder would hand the project another list;
+/// 2. a marker match, from the global scan grouped by calendar;
 /// 3. an unambiguous title match among calendars not already claimed this
 ///    run — the last, weakest resort, since Things allows duplicate
 ///    project titles.
@@ -77,19 +77,13 @@ private func resolveCalendar(
     calendars: [CalendarInfo],
     claimed: Set<String>
 ) -> CalendarInfo? {
-    let attested = calendars.filter { $0.attestedProjectUUIDs.contains(projectUUID) }
-    if attested.count == 1 {
-        return attested[0]
-    }
-    if attested.count > 1 {
-        if let entry, let cached = attested.first(where: { $0.calendarID == entry.calendarID }) {
-            return cached
-        }
-        return attested.min { $0.calendarID < $1.calendarID }
+    if let entry, let saved = calendars.first(where: { $0.calendarID == entry.calendarID }) {
+        return saved
     }
 
-    if let entry, let cached = calendars.first(where: { $0.calendarID == entry.calendarID }) {
-        return cached
+    let attested = calendars.filter { $0.attestedProjectUUIDs.contains(projectUUID) }
+    if let match = attested.min(by: { $0.calendarID < $1.calendarID }) {
+        return match
     }
 
     let titleMatches = calendars.filter { $0.title == title && !claimed.contains($0.calendarID) }
