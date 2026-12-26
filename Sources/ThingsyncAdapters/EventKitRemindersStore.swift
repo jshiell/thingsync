@@ -2,7 +2,9 @@ import EventKit
 import Foundation
 import ThingsyncCore
 
-private let defaultTimeout: TimeInterval = 30
+private let scanTimeout: TimeInterval = 30
+/// Long enough for someone to notice the prompt and answer it.
+private let permissionPromptTimeout: TimeInterval = 120
 
 /// A date-only `DateComponents`. Deliberately sets no time of day: a timed
 /// component turns an all-day due date into a timed one -- a different
@@ -25,23 +27,6 @@ func requireFetched<T>(_ reminders: [T]?) throws -> [T] {
         throw RemindersError("Reminders returned no result when asked for a list's contents")
     }
     return reminders
-}
-
-/// Races `operation` against a deadline, matching Python's `_pump`
-/// timeout -- lost once `_pump` itself was replaced by a continuation
-/// bridge, added back deliberately rather than accepted as a silent
-/// behaviour change.
-private func withTimeout<T>(seconds: TimeInterval, error: @escaping @autoclosure () -> Error, operation: @escaping () async throws -> T) async throws -> T {
-    try await withThrowingTaskGroup(of: T.self) { group in
-        group.addTask { try await operation() }
-        group.addTask {
-            try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            throw error()
-        }
-        let result = try await group.next()!
-        group.cancelAll()
-        return result
-    }
 }
 
 /// Enumerate, create, rename and delete thingsync's Reminders lists, and
@@ -163,7 +148,7 @@ public final class EventKitCalendarManager: CalendarManaging {
     }
 
     private func fetch(_ predicate: NSPredicate) async throws -> [EKReminder] {
-        try await withTimeout(seconds: defaultTimeout, error: RemindersError("timed out scanning Reminders")) {
+        try await withTimeout(seconds: scanTimeout, error: RemindersError("timed out scanning Reminders")) {
             try await withCheckedThrowingContinuation { continuation in
                 self.store.fetchReminders(matching: predicate) { reminders in
                     continuation.resume(with: Result { try requireFetched(reminders) })
@@ -191,7 +176,7 @@ public final class EventKitRemindersStore: ReminderSinking {
 
     /// Ask for full access. Prompts the first time, on macOS 14+.
     public func requestAccess() async throws {
-        let granted = try await withTimeout(seconds: defaultTimeout, error: RemindersError("timed out waiting for the Reminders permission prompt")) {
+        let granted = try await withTimeout(seconds: permissionPromptTimeout, error: RemindersError("timed out waiting for the Reminders permission prompt")) {
             try await self.store.requestFullAccessToReminders()
         }
         guard granted else {
