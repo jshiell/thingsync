@@ -232,4 +232,19 @@ extension StateDirectoryEnvironmentTests {
         #expect(try load(from: registryPath(root: dir)).projects["P1"] == nil)
         #expect(output.outLines.contains { $0.contains("Website") })
     }
+
+    @Test func aRebuildDuringAnotherRunWritesNothing() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let otherRun = try RunLock(root: dir)
+        defer { otherRun.release() }
+        let runner = RebuildStateRunner(
+            sink: FakeSink(), calendarManager: FakeCalendarManager(calendars: [fallbackCalendar()]), output: FakeOutput())
+
+        await #expect(throws: RunLockError.self) {
+            try await runner.run(loadTodos: { [] }, loadProjects: { [] })
+        }
+
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["sync.lock"])
+    }
 }

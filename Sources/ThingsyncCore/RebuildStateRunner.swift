@@ -22,6 +22,9 @@ public final class RebuildStateRunner {
         loadTodos: () throws -> [ThingsTodo],
         loadProjects: () throws -> [ThingsProject]
     ) async throws -> Int32 {
+        let lock = try RunLock()
+        defer { lock.release() }
+
         try await sink.requestAccess()
 
         let projects = try loadProjects()
