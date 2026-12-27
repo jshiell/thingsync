@@ -17,10 +17,9 @@ public struct ReminderDate: Hashable, Sendable {
     public init?(_ components: DateComponents) {
         var gregorian = Calendar(identifier: .gregorian)
         var source = components.calendar ?? gregorian
-        if let zone = components.timeZone {
-            gregorian.timeZone = zone
-            source.timeZone = zone
-        }
+        // Both sides in one zone, or converting would move the time.
+        source.timeZone = components.timeZone ?? source.timeZone
+        gregorian.timeZone = source.timeZone
         var parts = components
         if source.identifier != .gregorian, let date = source.date(from: components) {
             parts = gregorian.dateComponents([.year, .month, .day, .hour, .minute], from: date)

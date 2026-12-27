@@ -62,3 +62,13 @@ private func differences(_ change: (inout ReminderContents) -> Void = { _ in }) 
     #expect(ReminderDate(DateComponents(year: 2026, month: 8, day: 25)) == ReminderDate(day: day))
     #expect(ReminderDate(DateComponents()) == nil)
 }
+
+@Test func convertingFromAnotherCalendarKeepsItsOwnTimeZonesWallClock() throws {
+    // A zone well away from this Mac's, so a mix-up moves the time.
+    var buddhist = Calendar(identifier: .buddhist)
+    buddhist.timeZone = try #require(TimeZone(secondsFromGMT: TimeZone.current.secondsFromGMT() >= 0 ? -43_200 : 43_200))
+    var components = DateComponents(year: 2569, month: 8, day: 25, hour: 9, minute: 30)
+    components.calendar = buddhist
+
+    #expect(ReminderDate(components) == ReminderDate(day: day, hour: 9, minute: 30))
+}
