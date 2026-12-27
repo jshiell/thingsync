@@ -71,3 +71,4 @@ Don't delete state files or run `rebuild-state` between installing and the first
 - Audit fix (45b4c70): added a live test that ticks a repeating reminder and reopens it (not yet run), Core tests for another `via` value and a stamped copy in another list, and README lines on copies and stranded reminders.
 - Left as is (audit): on a non-Gregorian Mac, a date read back with no calendar attached would be misread and the reminder rewritten every run. Whether EventKit returns such a date is unverified.
 - Left as is (audit): tick a reminder, lose its state, sync, then untick the old one, and both copies stay open until the to-do is finished.
+- Fix after merge (6b06a5d): the live tests share one EventKit store; EventKit refused one of them for having too many.
