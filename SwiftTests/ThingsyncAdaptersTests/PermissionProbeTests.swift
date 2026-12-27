@@ -37,3 +37,14 @@ private func tempDir() -> URL {
     #expect(!check.ok)
     #expect(check.remedy?.contains("Full Disk Access") == true)
 }
+
+@Test func aDatabaseBehindABlockedFolderNamesFullDiskAccess() throws {
+    let blocked = tempDir()
+    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: blocked.path)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: blocked.path) }
+
+    let check = probeThingsDatabase(path: blocked.appendingPathComponent("data/main.sqlite").path)
+
+    #expect(!check.ok)
+    #expect(check.remedy?.contains("Full Disk Access") == true)
+}

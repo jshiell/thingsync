@@ -10,9 +10,9 @@ private let thingsDBEnvironmentVariable = "THINGSDB"
 /// then the pre-3.15.16 fallback path -- matching things.py exactly,
 /// including the quirk that the glob itself needs Full Disk Access: without
 /// it, `ls` on that directory returns "Operation not permitted", and this
-/// function falls straight through to the (nonexistent) fallback path,
-/// which is why `doctor` can misdiagnose a permissions problem as "Things
-/// must have been launched at least once".
+/// function falls straight through to the (nonexistent) fallback path, so
+/// `doctor` checks whether a folder above it can be listed before saying
+/// the database is missing.
 public func thingsDatabasePath(
     environment: [String: String] = ProcessInfo.processInfo.environment,
     home: String = FileManager.default.homeDirectoryForCurrentUser.path
