@@ -6,7 +6,8 @@ Checks only a person can do, on the real Mac. Mark one verified only with eviden
 
 Keep the launch agent off until the last check.
 
-### 1. Registry has no shared or stolen lists — open
+### 1. Registry has no shared or stolen lists — verified 2026-12-27
+- **Evidence:** the user checked the registry and found no two projects sharing a `calendar_id`, and confirmed every list they made by hand is still there under its own name. The dry run below was not needed for this.
 - **Steps:** open `~/.local/state/thingsync/_projects.json`. Look for two projects with the same `calendar_id`, and for a project whose `calendar_id` is a list you made yourself.
 - **If a project has taken one of your lists:** rename the list back in Reminders first, remove that project's entry from the file, then run `thingsync sync --dry-run`.
 - **Expected:** each project has its own list. In the dry run, a removed project shows `create_list` or `adopt_list`, never your own list.
