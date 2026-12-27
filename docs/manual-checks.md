@@ -66,7 +66,8 @@ They create and delete their own temporary lists, so the agent must be off.
 
 ## Plan 4: one Things read (`docs/plans/4-one-things-read.md`)
 
-### 1. Both commands read the real Things database — open
+### 1. Both commands read the real Things database — verified 2026-12-27
+- **Evidence:** the user installed `f2f91ce`; two syncs each ended `nothing to do (213 unchanged)`, and `rebuild-state` recovered 213 mappings across 16 lists, with no `Things error:`.
 Unverified: no automated test covers how the commands use the single read. This shows it works on the real file, not that what it reads is consistent.
 - **Steps:** `launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync`, install with `./scripts/build-and-sign.sh`, run `thingsync sync` twice and `thingsync rebuild-state` once, then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.infernus.thingsync.sync.plist`.
 - **Expected:** no `Things error:`, and the second sync has nothing to do.
