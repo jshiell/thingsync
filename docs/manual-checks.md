@@ -30,6 +30,7 @@ Unverified: that a run ends promptly while a Reminders call is still stuck.
 ## Plan 2: trustworthy background runs (`docs/plans/2-trustworthy-background-runs.md`)
 
 ### 1. The agent writes timed lines to the new log — open
+- **Note:** a build of `main` now includes plan 3. Follow plan 3's install check below, and check this at its last step.
 - **Steps:** install the new binary and plist together (`./scripts/build-and-sign.sh`, then copy the plist to `~/Library/LaunchAgents/`), run `launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync` and bootstrap it again. Wait five minutes, then delete `/tmp/thingsync.log`.
 - **Expected:** `~/Library/Logs/thingsync.log` has two timed summary lines, one from loading and one five minutes later, with no `keep` lines.
 
@@ -41,3 +42,21 @@ Unverified: that a run ends promptly while a Reminders call is still stuck.
 Unverified: no automated test covers the `rollback()` after a failed EventKit save.
 - **Steps:** none that reliably make EventKit refuse a save. If a log shows `Failed to update`, `move` or `complete`, check the next run's lines for that to-do.
 - **Expected:** the next run retries it and leaves the reminder matching Things.
+
+## Plan 3: keep the mirror correct (`docs/plans/3-keep-the-mirror-correct.md`)
+
+### 1. Install the version with stamped links — open
+Stop the agent first (`launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync`), and leave it off until the last step. Don't delete state files or run `rebuild-state` between installing and the first full sync.
+- **Steps:**
+  1. Sync once with the installed old version, with no errors. Keep a copy of the old binary (`cp ~/.local/bin/thingsync ~/thingsync.old`).
+  2. Run `swift scripts/find-stranded-reminders.swift` (read-only). Close each reminder listed, or remove its link if you made it.
+  3. Run the live tests: `THINGSYNC_LIVE=1 swift test --filter ThingsyncAdaptersTests`.
+  4. Install, then `thingsync sync --dry-run`.
+  5. `thingsync sync`, then again.
+  6. Tick and rename a reminder, sync, then load the agent.
+- **Expected:** step 2 ends `0 stranded` once dealt with. Step 4 shows an `update` naming `link` for every existing reminder, and no `create` except for to-dos added since step 1; stop if it shows more. The first sync has no failures and the second changes nothing. In step 6 both edits are put back.
+
+### 2. The live tests pass against EventKit — open
+Unverified: none of the live tests added by this plan has been run. They create and delete their own temporary lists, so the agent must be off.
+- **Steps:** as in step 3 above.
+- **Expected:** all pass, including putting back a 09:30 due time with an alarm and a repeat, reopening a ticked reminder, and completing a repeating one leaving nothing open.

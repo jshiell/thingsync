@@ -20,6 +20,8 @@ only for the reasoning that doesn't belong in either the code or the README.
 | Trigger | CLI, run by hand or every five minutes by a launch agent — see `README.md` § "Running it in the background". The agent gets neither permission flag. |
 | Stack | Native Swift (Swift Package Manager, `.macOS(.v14)`); a direct SQLite reader (reverse-engineered from `things.py`'s own schema and queries, since Things' schema itself isn't documented anywhere else) to read, EventKit to write. Originally Python 3.14 via `uv`/`mise` with `things.py`/PyObjC; ported for distribution and to remove the main obstacle to a future background agent (see Context, and `README.md`'s Development section). |
 | Identity (reminder) | Things UUID written **in band** on each reminder; the state file is only a cache. |
+| Ownership (reminder) | Only a link stamped `via=thingsync` makes an open reminder ours; a completed one counts with either link (`docs/plans/3-keep-the-mirror-correct.md`). |
+| Edits in Reminders | Put back: each run compares the reminder itself, not only the saved hash. |
 | Identity (list) | Tracked by the project's Things UUID via a persistent registry, not by title. A rename in Things renames the list in place. |
 | List identity recovery order | The saved `calendarIdentifier` while it resolves; then contents and title together; then an unambiguous title alone; otherwise a new list. Contents never outrank the saved ID, because one dragged reminder would hand over a whole list (`docs/plans/1-safe-list-ownership.md`). |
 | To-dos with no project | One fixed fallback list, `Things — Inbox`. |

@@ -13,16 +13,25 @@ This is worth understanding before you run it.
   created automatically, renamed automatically if you rename the project in
   Things. To-dos with no project (Inbox, or sitting directly in an area) land
   in one fixed fallback list, `Things — Inbox`.
-- **Edits you make in Reminders are never read back, and are overwritten on the
-  next run.** Rename a mirrored reminder and the next sync renames it back;
-  drag one into a different Reminders list and the next sync moves it back.
+- **Edits you make in Reminders are never copied to Things, and are put back on
+  the next run.** Rename, tick off or re-date a mirrored reminder and the next
+  sync restores it; drag one into a different list and it is moved back. The
+  title, notes, link, due and start dates and completion are restored, and a
+  repeat you add is removed. Alarms, flags and priority are never touched. The
+  run's `update` line names what differed.
 - A project's list is safe to delete entirely. A later sync rebuilds it.
 - When a project is completed, cancelled or deleted in Things, its Reminders
   list is deleted too — but only once thingsync can prove every reminder in it
   is its own (see "Deleting a project's list" below).
 - Reminders you created by hand in any thingsync-owned list are **never**
-  touched. thingsync only ever modifies reminders — and lists — it can prove
-  are its own.
+  touched, even if they link to a to-do in Things. thingsync only ever modifies
+  reminders — and lists — it can prove are its own.
+- A to-do you finish in Things has its reminder completed (or deleted, with
+  `--on-done delete`) even if thingsync's state was lost. These count towards
+  the 10-reminder limit.
+- **Run thingsync on one Mac only, and don't share its lists with someone else
+  who runs it.** Each copy would close the other's reminders, because its own
+  Things has no such to-dos.
 
 ## Install
 
@@ -113,8 +122,12 @@ deleted it → recreate" rule would duplicate your entire list, permanently.
 So durable identity is written **in band**, on the reminder itself:
 
 ```
-reminder.URL = things:///show?id=<things-uuid>
+reminder.URL = things:///show?id=<things-uuid>&via=thingsync
 ```
+
+`via=thingsync` is the stamp: an open reminder whose link lacks it is treated as
+yours, though a completed one with a plain Things link still counts as
+thingsync's, since older versions wrote those.
 
 This survives state-file loss by construction — the marker is what `rebuild-state`
 scans for — and doubles as a working deep link back into Things — tap it and Things
@@ -140,7 +153,11 @@ Consequences worth knowing:
 - **Deleting the state file is safe.** The next run adopts every reminder via its
   marker. No duplicates.
 - **Corrupting the state file is a hard error**, never a silent "start fresh" —
-  that is the duplication path again. Run `thingsync rebuild-state`.
+  that is the duplication path again. Run `thingsync rebuild-state`. It rewrites
+  what it can match and removes the other state files.
+- `rebuild-state` writes nothing, and exits 1, while an open to-do's only
+  reminders have unstamped links. It names each one: delete the reminder if
+  thingsync made it (the next sync recreates it), or remove its link if you did.
 - Each project gets its own state file, keyed by the project's UUID rather
   than its title, so renaming a project in Things never trips a "wrong list"
   guard the way a title-keyed file would.
@@ -200,6 +217,20 @@ reminders leaves all of those alone, deletes no lists, does everything else and
 exits 1. The held reminders stay tracked, so a later run with the flag closes
 them.
 
+## Upgrading to stamped links
+
+Older versions wrote links without `&via=thingsync`. The first sync stamps every
+reminder thingsync is tracking, so expect one `update` for each. An open reminder
+it has lost track of would then count as yours. Before upgrading, stop the launch
+agent, sync once with the old version, and run this to list any such reminders:
+
+```sh
+swift scripts/find-stranded-reminders.swift
+```
+
+Don't delete state files or run `rebuild-state` between installing and the first
+full sync.
+
 ## Migrating from the single-list version
 
 If you used the flat single-list version of thingsync before, `sync` will
@@ -251,8 +282,8 @@ repeatedly without being refused. If yours is refused, the log will show it.
 
 - **Checklists** flatten into notes text as `☐ item` lines. EventKit exposes no
   public API for nested reminders — `EKReminder` has no `parentReminder`. (A
-  private `parentID` exists; it is deliberately not used.) Completed checklist
-  items are omitted rather than shown as outstanding.
+  private `parentID` exists; it is deliberately not used.) Completed and
+  cancelled checklist items are omitted rather than shown as outstanding.
 - **Tags** become `#tag` text in the notes. EventKit has no public tag API.
 - **Breadcrumbs** are reconstructed. things.py sets `heading_title` *or*
   `project_title` on a to-do, never both, and never sets `area_title` on a to-do
@@ -261,9 +292,7 @@ repeatedly without being refused. If yours is refused, the log will show it.
 - **Repeating to-dos** mirror as the single next instance, with no recurrence rule.
 - **`reminder_time` is not mapped.** A to-do with an explicit reminder time loses
   it. No alarms are ever set — one alarm per mirrored to-do would be an avalanche.
-- **Reminders-side edits are lost** on the next run. By design — including a
-  reminder you drag into a different Reminders list by hand: the next sync
-  moves it back to the list its Things to-do actually belongs in.
+- **Reminders-side edits are lost** on the next run, by design.
 - **Un-completing** a to-do in Things creates a fresh reminder; the previously
   completed one is left in place.
 - Reading while Things is being actively edited can mix snapshots — tags and
