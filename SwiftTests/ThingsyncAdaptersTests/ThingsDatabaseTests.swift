@@ -245,3 +245,33 @@ private let completed = 3
     #expect(rows.map(\.uuid) == ["U1"])
     #expect(rows.first?.tags == ["errand"])
 }
+
+@Test func readsInsideOneReadAgreeWhileThingsWrites() throws {
+    let fixture = try ThingsFixtureDatabase(wal: true)
+    try fixture.insertTask(uuid: "U1", title: "before", type: toDo)
+    let database = try fixture.openForReading()
+
+    let titles = try database.inOneRead {
+        let first = try database.tasks(type: .toDo, status: .incomplete).map(\.title)
+        try fixture.setTitle("after", ofTask: "U1")
+        let second = try database.tasks(type: .toDo, status: .incomplete).map(\.title)
+        return first + second
+    }
+
+    #expect(titles == ["before", "before"])
+}
+
+@Test(arguments: [false, true]) func aReadEndsWhetherItReturnsOrThrows(throwing: Bool) throws {
+    struct Stop: Error {}
+    let fixture = try ThingsFixtureDatabase(wal: true)
+    try fixture.insertTask(uuid: "U1", title: "before", type: toDo)
+    let database = try fixture.openForReading()
+
+    try? database.inOneRead {
+        _ = try database.tasks(type: .toDo, status: .incomplete)
+        if throwing { throw Stop() }
+    }
+    try fixture.setTitle("after", ofTask: "U1")
+
+    #expect(try database.tasks(type: .toDo, status: .incomplete).map(\.title) == ["after"])
+}

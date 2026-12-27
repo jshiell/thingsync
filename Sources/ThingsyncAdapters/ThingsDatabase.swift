@@ -180,6 +180,24 @@ public final class ThingsDatabase: ThingsReading, @unchecked Sendable {
         }
     }
 
+    /// Every read made inside `read` sees Things as it was at the first one.
+    /// Not nestable.
+    public func inOneRead<T>(_ read: () throws -> T) throws -> T {
+        try reportingThingsErrors {
+            try connection.execute("BEGIN")
+            do {
+                let result = try read()
+                try connection.execute("COMMIT")
+                return result
+            } catch {
+                // SQLite may already have rolled back, so this can fail; the
+                // original error is the one to report.
+                try? connection.execute("ROLLBACK")
+                throw error
+            }
+        }
+    }
+
     public func projects(status: ThingsStatus?) throws -> [ThingsProjectRow] {
         try reportingThingsErrors {
             try taskRows(type: .project, status: status?.code).map { row in

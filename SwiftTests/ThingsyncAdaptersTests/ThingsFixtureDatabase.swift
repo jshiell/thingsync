@@ -9,9 +9,14 @@ final class ThingsFixtureDatabase {
     let path: String
     private let write: SQLiteConnection
 
-    init() throws {
+    /// `wal` as the real Things database is: a reader and a writer don't block
+    /// each other.
+    init(wal: Bool = false) throws {
         path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite").path
         write = try SQLiteConnection(path: path, flags: [.readWrite, .create])
+        if wal {
+            try write.execute("PRAGMA journal_mode=WAL")
+        }
         try write.execute(
             """
             CREATE TABLE TMTask (
@@ -82,6 +87,13 @@ final class ThingsFixtureDatabase {
         } else {
             statement.bindNull(at: 13)
         }
+        _ = try statement.step()
+    }
+
+    func setTitle(_ title: String, ofTask uuid: String) throws {
+        let statement = try write.prepare("UPDATE TMTask SET title = ? WHERE uuid = ?")
+        statement.bind(title, at: 1)
+        statement.bind(uuid, at: 2)
         _ = try statement.step()
     }
 
