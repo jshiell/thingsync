@@ -232,3 +232,16 @@ private let completed = 3
     #expect(throws: ThingsError.self) { try database.projects(status: nil) }
     #expect(throws: ThingsError.self) { try database.tasks(type: .toDo, status: nil) }
 }
+
+@Test func aLeftoverTagLinkDoesNotReturnTheTodoTwice() throws {
+    let fixture = try ThingsFixtureDatabase()
+    try fixture.insertTask(uuid: "U1", title: "t", type: toDo)
+    try fixture.insertTag(uuid: "T1", title: "errand", index: 0)
+    try fixture.insertTaskTag(task: "U1", tag: "T1")
+    try fixture.insertTaskTag(task: "U1", tag: "DELETED-TAG")
+
+    let rows = try fixture.openForReading().tasks(type: .toDo, status: .incomplete)
+
+    #expect(rows.map(\.uuid) == ["U1"])
+    #expect(rows.first?.tags == ["errand"])
+}

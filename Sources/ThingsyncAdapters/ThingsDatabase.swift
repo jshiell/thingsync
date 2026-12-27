@@ -120,8 +120,8 @@ private func taskSelectSQL(type: TaskTypeCode, status: TaskStatusCode?) -> Strin
             CASE WHEN PROJECT.uuid IS NOT NULL THEN PROJECT.title END AS project_title,
             CASE WHEN HEADING.uuid IS NOT NULL THEN HEADING.uuid END AS heading,
             CASE WHEN HEADING.uuid IS NOT NULL THEN HEADING.title END AS heading_title,
-            CASE WHEN TAG.uuid IS NOT NULL THEN 1 END AS tags,
-            CASE WHEN CHECKLIST_ITEM.uuid IS NOT NULL THEN 1 END AS checklist,
+            CASE WHEN EXISTS(SELECT 1 FROM TMTaskTag WHERE tasks = TASK.uuid) THEN 1 END AS tags,
+            CASE WHEN EXISTS(SELECT 1 FROM TMChecklistItem WHERE task = TASK.uuid) THEN 1 END AS checklist,
             TASK.startDate,
             TASK.deadline
         FROM TMTask AS TASK
@@ -129,9 +129,6 @@ private func taskSelectSQL(type: TaskTypeCode, status: TaskStatusCode?) -> Strin
         LEFT OUTER JOIN TMArea AREA ON TASK.area = AREA.uuid
         LEFT OUTER JOIN TMTask HEADING ON TASK.heading = HEADING.uuid
         LEFT OUTER JOIN TMTask PROJECT_OF_HEADING ON HEADING.project = PROJECT_OF_HEADING.uuid
-        LEFT OUTER JOIN TMTaskTag TAGS ON TASK.uuid = TAGS.tasks
-        LEFT OUTER JOIN TMTag TAG ON TAGS.tags = TAG.uuid
-        LEFT OUTER JOIN TMChecklistItem CHECKLIST_ITEM ON TASK.uuid = CHECKLIST_ITEM.task
         WHERE
             TASK.rt1_recurrenceRule IS NULL
             AND TASK.trashed = 0
