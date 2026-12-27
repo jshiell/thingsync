@@ -173,3 +173,12 @@ private let headings = [ThingsRow(uuid: "H1", title: "Launch", project: "P1", pr
     #expect(todos[0].headingTitle == "Launch")
     #expect(todos[0].projectUUID == "P1")
 }
+
+@Test func aCancelledChecklistItemIsNotMirrored() throws {
+    // "canceled" is how the database query spells it.
+    let reader = FakeThingsReader(todos: [
+        ThingsRow(uuid: "U1", title: "t", checklist: [ThingsChecklistItemRow(title: "book taxi", status: "canceled")])
+    ])
+
+    #expect(try loadTodos(reader: reader)[0].checklist == [])
+}

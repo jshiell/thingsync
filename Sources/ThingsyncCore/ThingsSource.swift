@@ -130,10 +130,10 @@ private func breadcrumbFields(
 
 /// The checklist items still to do.
 ///
-/// Completed items are dropped rather than mirrored: they would render as
-/// "☐ item", showing finished work as outstanding.
+/// Completed and cancelled items are dropped rather than mirrored: they would
+/// render as "☐ item", showing finished work as outstanding.
 private func outstandingChecklist(row: ThingsRow) -> [String] {
-    row.checklist.filter { $0.status != "completed" }.map(\.title)
+    row.checklist.filter { $0.status == "incomplete" }.map(\.title)
 }
 
 private func toTodo(row: ThingsRow, headingParents: [String: HeadingParent], areaOfProject: [String: String?]) -> ThingsTodo {
