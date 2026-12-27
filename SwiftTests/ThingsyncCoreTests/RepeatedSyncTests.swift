@@ -404,3 +404,104 @@ extension StateDirectoryEnvironmentTests {
         #expect(store.openReminders(inListTitled: fallbackListTitle) == expected)
     }
 }
+
+private func todo(_ uuid: String, in project: String? = nil, starting startDate: String) -> ThingsTodo {
+    ThingsTodo(uuid: uuid, title: "to-do \(uuid)", projectUUID: project, startDate: startDate)
+}
+
+/// A clock reading midday UTC on `day`.
+private func midday(_ day: String) -> @Sendable () -> Date {
+    let date = ISO8601DateFormatter().date(from: "\(day)T12:00:00Z")!
+    return { date }
+}
+
+private let beforeTheStart = midday("2026-12-27")
+private let onTheStart = midday("2027-01-05")
+
+extension StateDirectoryEnvironmentTests {
+    private func syncOn(
+        _ now: @escaping () -> Date, _ store: InMemoryReminders, _ options: SyncOptions = SyncOptions(), todos: [ThingsTodo],
+        projects: [ThingsProject] = [alpha, beta]
+    ) async throws -> Int32 {
+        try await sync(store, options, todos: todos, projects: projects, now: now, timeZone: try #require(TimeZone(secondsFromGMT: 0)))
+    }
+
+    @Test func aRescheduledTodoLosesItsReminderUntilItsStartDate() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders()
+        _ = try await syncOn(beforeTheStart, store, todos: [todo("U1", in: "ALPHA")])
+        let rescheduled = [todo("U1", in: "ALPHA", starting: "2027-01-05")]
+
+        _ = try await syncOn(beforeTheStart, store, todos: rescheduled)
+
+        #expect(store.reminders.isEmpty)
+        let changes = store.changedReminders
+
+        _ = try await syncOn(beforeTheStart, store, todos: rescheduled)
+
+        #expect(store.reminders.isEmpty)
+        #expect(store.changedReminders == changes)
+        #expect(store.createdReminders == 1)
+
+        _ = try await syncOn(onTheStart, store, todos: rescheduled)
+        _ = try await syncOn(onTheStart, store, todos: rescheduled)
+
+        #expect(store.openReminders(inListTitled: "Alpha") == ["to-do U1"])
+        #expect(store.reminders.count == 1)
+        #expect(store.createdReminders == 2)
+    }
+
+    @Test func rescheduledTodosCountTowardsTheBulkLimit() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders()
+        _ = try await syncOn(beforeTheStart, store, todos: (1...11).map { todo("U\($0)", in: "ALPHA") })
+        let rescheduled = (1...11).map { todo("U\($0)", in: "ALPHA", starting: "2027-01-05") }
+
+        let code = try await syncOn(beforeTheStart, store, todos: rescheduled)
+
+        #expect(code == 1)
+        #expect(store.openReminders(inListTitled: "Alpha").count == 11)
+
+        let retry = try await syncOn(beforeTheStart, store, SyncOptions(allowBulk: true), todos: rescheduled)
+
+        #expect(retry == 0)
+        #expect(store.reminders.isEmpty)
+    }
+
+    @Test func aTodoMovedAndRescheduledBelongsToItsNewProject() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders()
+        _ = try await syncOn(beforeTheStart, store, todos: [todo("U1", in: "ALPHA")])
+        let synced = store.reminders
+        let moved = [todo("U1", in: "BETA", starting: "2027-01-05")]
+
+        _ = try await syncOn(beforeTheStart, store, SyncOptions(project: "Alpha"), todos: moved)
+
+        #expect(store.reminders == synced)
+
+        _ = try await syncOn(beforeTheStart, store, SyncOptions(project: "Beta"), todos: moved)
+
+        #expect(store.reminders.isEmpty)
+    }
+
+    @Test func theSyncAfterRebuildStateDeletesAHeldTodosReminder() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders()
+        _ = try await syncOn(beforeTheStart, store, todos: [todo("U1", in: "ALPHA")])
+        let rescheduled = [todo("U1", in: "ALPHA", starting: "2027-01-05")]
+
+        let code = try await RebuildStateRunner(sink: store, calendarManager: store, output: RecordedOutput())
+            .run(loadTodos: { rescheduled }, loadProjects: { [alpha, beta] })
+
+        #expect(code == 0)
+        #expect(try trackedTodos("ALPHA", root: dir) == ["U1"])
+
+        _ = try await syncOn(beforeTheStart, store, todos: rescheduled)
+
+        #expect(store.reminders.isEmpty)
+    }
+}
