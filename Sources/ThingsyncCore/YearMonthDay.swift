@@ -1,7 +1,7 @@
 import Foundation
 
 /// A calendar day with no time-of-day and no timezone.
-public struct YearMonthDay: Hashable, Sendable {
+public struct YearMonthDay: Hashable, Comparable, Sendable {
     public let year: Int
     public let month: Int
     public let day: Int
@@ -29,6 +29,10 @@ public struct YearMonthDay: Hashable, Sendable {
             let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2])
         else { return nil }
         self.init(year: year, month: month, day: day)
+    }
+
+    public static func < (lhs: YearMonthDay, rhs: YearMonthDay) -> Bool {
+        (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }
 
     public var iso: String {
