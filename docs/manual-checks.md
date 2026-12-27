@@ -57,7 +57,8 @@ Stop the agent first (`launchctl bootout gui/$(id -u)/org.infernus.thingsync.syn
   6. Tick and rename a reminder, sync, then load the agent.
 - **Expected:** step 2 ends `0 stranded` once dealt with. Step 4 shows an `update` naming `link` for every existing reminder, and no `create` except for to-dos added since step 1; stop if it shows more. The first sync has no failures and the second changes nothing. In step 6 both edits are put back.
 
-### 2. The live tests pass against EventKit — open
-Unverified: none of the live tests added by this plan has been run. They create and delete their own temporary lists, so the agent must be off.
+### 2. The live tests pass against EventKit — verified 2026-12-27
+- **Evidence:** the user ran them at `66d4bbd`; all 56 adapter tests passed, including the live restore, reopen and repeat ones.
+They create and delete their own temporary lists, so the agent must be off.
 - **Steps:** as in step 3 above.
 - **Expected:** all pass, including putting back a 09:30 due time with an alarm and a repeat, reopening a ticked reminder, and completing a repeating one leaving nothing open.
