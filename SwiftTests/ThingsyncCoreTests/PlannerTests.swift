@@ -262,3 +262,10 @@ private func planTracked(_ t: ThingsTodo, contents: [String: ReminderContents]) 
                 kind: .delete, uuid: "U1", payload: toPayload(held, inProjectList: true), reminderID: "R1", calendarID: "CAL-B")
         ])
 }
+
+@Test func aHeldTodoWhoseSavedReminderIsGoneIsForgotten() {
+    let held = todo(startDate: "2026-12-28")
+    let actions = plan(todos: [held], items: itemsFor(held), markers: [:], live: [:], calendarForProject: [.inbox: cal])
+
+    #expect(actions == [SyncAction(kind: .forget, uuid: "U1")])
+}

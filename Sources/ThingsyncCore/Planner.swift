@@ -133,8 +133,11 @@ public func plan(
         guard let found else {
             // Either never mirrored, or mirrored and since deleted by hand.
             // Both reduce to the same thing: nothing out there to update.
-            if isHeld(todo, on: today) { continue }
-            actions.append(SyncAction(kind: .create, uuid: todo.uuid, payload: payload, calendarID: targetCalendar))
+            if !isHeld(todo, on: today) {
+                actions.append(SyncAction(kind: .create, uuid: todo.uuid, payload: payload, calendarID: targetCalendar))
+            } else if cached != nil {
+                actions.append(SyncAction(kind: .forget, uuid: todo.uuid))
+            }
             continue
         }
 
