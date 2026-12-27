@@ -46,7 +46,8 @@ Unverified: no automated test covers the `rollback()` after a failed EventKit sa
 
 ## Plan 3: keep the mirror correct (`docs/plans/3-keep-the-mirror-correct.md`)
 
-### 1. Install the version with stamped links — open
+### 1. Install the version with stamped links — verified 2026-12-27
+- **Evidence:** the user confirmed `0 stranded`, a dry run of only `link` updates (apart from new to-dos), a first sync with no failures, a second with no changes, and the ticked and renamed reminders put back.
 Stop the agent first (`launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync`), and leave it off until the last step. Don't delete state files or run `rebuild-state` between installing and the first full sync.
 - **Steps:**
   1. Sync once with the installed old version, with no errors. Keep a copy of the old binary (`cp ~/.local/bin/thingsync ~/thingsync.old`).
