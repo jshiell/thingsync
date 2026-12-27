@@ -195,3 +195,59 @@ private func manyCompletions(_ count: Int) -> [SyncAction] {
     #expect(report?.message == "Things error: cannot read the database; run `thingsync doctor`")
     #expect(report?.code == 1)
 }
+
+private func storeFailing(_ keys: Set<String>) throws -> InMemoryReminders {
+    let store = InMemoryReminders()
+    _ = try store.create(title: "List")
+    store.failingWrites = keys
+    return store
+}
+
+@Test func aFailedReminderDoesNotStopTheLaterOnes() throws {
+    var states: [String?: State] = [nil: State(targetList: "Things")]
+    let store = try storeFailing(["Buy milk"])
+    let list = store.lists[0].id
+    let other = toPayload(ThingsTodo(uuid: "U2", title: "Buy eggs"))
+    var failed: [String] = []
+
+    let tally = try executeSyncActions(
+        [
+            SyncAction(kind: .create, uuid: "U1", payload: payload, calendarID: list),
+            SyncAction(kind: .create, uuid: "U2", payload: other, calendarID: list),
+        ],
+        sink: store, states: &states, stateKeyForUUID: ["U1": nil, "U2": nil], persist: { _, _ in },
+        onFailure: { action, _ in failed.append(action.uuid) }
+    )
+
+    #expect(failed == ["U1"])
+    #expect(tally == [.create: 1])
+    #expect(states[nil]?.items.keys.sorted() == ["U2"])
+}
+
+@Test func aFailedMoveLeavesTheOldEntryAndSavesNothing() throws {
+    let entry = StateEntry(reminderID: "R1", hash: "old")
+    var states: [String?: State] = ["A": State(targetList: "A", items: ["U1": entry]), "B": State(targetList: "B")]
+    var saves = 0
+
+    _ = try executeSyncActions(
+        [SyncAction(kind: .move, uuid: "U1", payload: payload, reminderID: "R1", calendarID: "CAL-B")],
+        sink: try storeFailing(["R1"]), states: &states, stateKeyForUUID: ["U1": "B"], persist: { _, _ in saves += 1 },
+        onFailure: { _, _ in }
+    )
+
+    #expect(states["A"]?.items == ["U1": entry])
+    #expect(states["B"]?.items == [:])
+    #expect(saves == 0)
+}
+
+@Test func aFailedStateSaveStillStopsTheRun() {
+    var states: [String?: State] = [nil: State(targetList: "Things")]
+
+    #expect(throws: StateError.self) {
+        try executeSyncActions(
+            [SyncAction(kind: .create, uuid: "U1", payload: payload, calendarID: "CAL")],
+            sink: FakeSink(), states: &states, stateKeyForUUID: ["U1": nil],
+            persist: { _, _ in throw StateError("disk full") }, onFailure: { _, _ in }
+        )
+    }
+}

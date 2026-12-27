@@ -16,6 +16,8 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
     private(set) var reminders: [String: Reminder] = [:]
     private(set) var createdReminders = 0
     private var nextID = 0
+    /// Titles of new reminders, and IDs of existing ones, whose writes fail.
+    var failingWrites: Set<String> = []
 
     init(lists: [CalendarRef] = []) {
         self.lists = lists
@@ -94,6 +96,7 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
     }
 
     func create(calendarID: String, payload: ReminderPayload) throws -> String {
+        try failIfAsked(payload.title)
         _ = try indexOfList(calendarID)
         createdReminders += 1
         return addReminder(titled: payload.title, to: calendarID, mirroring: uuidFromMarker(payload.url))
@@ -120,7 +123,14 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
         reminders.removeValue(forKey: identifier)
     }
 
+    private func failIfAsked(_ key: String) throws {
+        if failingWrites.contains(key) {
+            throw RemindersError("could not save reminder '\(key)'")
+        }
+    }
+
     private func change(_ identifier: String, _ body: (inout Reminder) -> Void) throws {
+        try failIfAsked(identifier)
         guard var reminder = reminders[identifier] else {
             throw RemindersError("no reminder with identifier \(identifier)")
         }

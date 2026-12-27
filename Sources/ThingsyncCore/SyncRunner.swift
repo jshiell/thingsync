@@ -103,12 +103,17 @@ public func refusalForBulkDestruction(_ actions: [SyncAction], allowBulk: Bool) 
 /// Every project's (and the fallback's) state is persisted after every
 /// action rather than once at the end: a crash partway through must not
 /// leave created or moved reminders unrecorded.
+///
+/// A reminder write that fails goes to `onFailure` and leaves that to-do's
+/// entries alone, so the next run retries it. A failed state save always
+/// throws: carrying on could create duplicates.
 public func executeSyncActions(
     _ actions: [SyncAction],
     sink: ReminderSinking,
     states: inout [String?: State],
     stateKeyForUUID: [String: String?],
-    persist: PersistState
+    persist: PersistState,
+    onFailure: (SyncAction, Error) throws -> Void = { _, error in throw error }
 ) throws -> [ActionKind: Int] {
     var tally: [ActionKind: Int] = [:]
 
@@ -116,23 +121,18 @@ public func executeSyncActions(
         let key = stateKeyForUUID[action.uuid]!
         let ownStateBefore = states[key]
 
+        let reminderID: String?
+        do {
+            reminderID = try write(action, to: sink)
+        } catch {
+            try onFailure(action, error)
+            continue
+        }
+
         switch action.kind {
-        case .create:
-            let identifier = try sink.create(calendarID: action.calendarID!, payload: action.payload!)
-            states[key]?.items[action.uuid] = StateEntry(reminderID: identifier, hash: action.payload!.contentHash())
-        case .move:
-            try sink.move(identifier: action.reminderID!, calendarID: action.calendarID!, payload: action.payload!)
-            states[key]?.items[action.uuid] = StateEntry(reminderID: action.reminderID!, hash: action.payload!.contentHash())
-        case .adopt, .update:
-            try sink.update(identifier: action.reminderID!, payload: action.payload!)
-            states[key]?.items[action.uuid] = StateEntry(reminderID: action.reminderID!, hash: action.payload!.contentHash())
-        case .complete:
-            try sink.complete(identifier: action.reminderID!)
-            states[key]?.items.removeValue(forKey: action.uuid)
-        case .delete:
-            try sink.delete(identifier: action.reminderID!)
-            states[key]?.items.removeValue(forKey: action.uuid)
-        case .forget:
+        case .create, .move, .adopt, .update:
+            states[key]?.items[action.uuid] = StateEntry(reminderID: reminderID!, hash: action.payload!.contentHash())
+        case .complete, .delete, .forget:
             states[key]?.items.removeValue(forKey: action.uuid)
         case .skip:
             if ownStateBefore?.items[action.uuid] == nil {
@@ -151,6 +151,31 @@ public func executeSyncActions(
     }
 
     return tally
+}
+
+/// Make `action`'s change in Reminders, if it has one, and return the ID of
+/// the reminder it leaves behind.
+private func write(_ action: SyncAction, to sink: ReminderSinking) throws -> String? {
+    switch action.kind {
+    case .create:
+        return try sink.create(calendarID: action.calendarID!, payload: action.payload!)
+    case .move:
+        try sink.move(identifier: action.reminderID!, calendarID: action.calendarID!, payload: action.payload!)
+    case .adopt, .update:
+        try sink.update(identifier: action.reminderID!, payload: action.payload!)
+    case .complete:
+        try sink.complete(identifier: action.reminderID!)
+    case .delete:
+        try sink.delete(identifier: action.reminderID!)
+    case .forget, .skip:
+        break
+    }
+    return action.reminderID
+}
+
+private func describeFailure(_ action: SyncAction, _ error: Error) -> String {
+    let name = action.payload.map { pythonRepr($0.title) } ?? action.uuid
+    return "Failed to \(action.kind.rawValue) \(name): \(error)"
 }
 
 /// The record of the reminder `action` refers to, whichever file it is in.
@@ -399,14 +424,20 @@ public final class SyncRunner {
         let isOverLimit = bulkRefusal != nil
         let permittedActions = isOverLimit ? reminderActions.filter { !destructiveActionKinds.contains($0.kind) } : reminderActions
 
+        // Deferred, so they are printed even if a later state save stops the run.
+        var failures: [String] = []
+        defer { failures.forEach(output.err) }
+
         let tally = try executeSyncActions(
             permittedActions, sink: sink, states: &states, stateKeyForUUID: stateKeyForUUID,
             persist: { key, state in
                 try save(state, to: key.map { projectStatePath($0) } ?? inboxStatePath())
-            }
+            },
+            onFailure: { action, error in failures.append(describeFailure(action, error)) }
         )
 
-        if !isOverLimit {
+        // A reminder that failed to move out of a list would be deleted with it.
+        if !isOverLimit, failures.isEmpty {
             for action in confirmedDeletions {
                 try calendarManager.delete(calendarID: action.calendarID!)
                 try stopTracking(projectUUID: action.projectUUID, registry: &registry)
@@ -416,17 +447,21 @@ public final class SyncRunner {
             }
         }
 
-        let summaryParts = tally.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.value) \($0.key.rawValue)" }
+        var summaryParts = tally.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.value) \($0.key.rawValue)" }
+        if !failures.isEmpty {
+            summaryParts.append("\(failures.count) failed")
+        }
         let summary = summaryParts.isEmpty ? "nothing to do" : summaryParts.joined(separator: ", ")
         output.out("")
         output.out("\(summary) (\(skipped) unchanged)")
 
         if let bulkRefusal {
             output.err("")
-            output.err("Refusing: \(bulkRefusal) Those reminders, and the lists of closed projects, were left alone; everything else was done.")
+            let rest = failures.isEmpty ? "; everything else was done" : ""
+            output.err("Refusing: \(bulkRefusal) Those reminders, and the lists of closed projects, were left alone\(rest).")
             return 1
         }
-        return 0
+        return failures.isEmpty ? 0 : 1
     }
 
     private func stopTracking(projectUUID: String, registry: inout Registry) throws {

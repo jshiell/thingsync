@@ -489,3 +489,90 @@ extension StateDirectoryEnvironmentTests {
     #expect(report?.code == 1)
     #expect(report?.message.contains("thingsync doctor") == true)
 }
+
+private func sync(
+    _ store: InMemoryReminders, _ output: FakeOutput, _ options: SyncOptions = SyncOptions(), todos: [ThingsTodo],
+    projects: [ThingsProject] = []
+) async throws -> Int32 {
+    try await SyncRunner(sink: store, calendarManager: store, output: output)
+        .run(options, loadTodos: { todos }, loadProjects: { projects })
+}
+
+extension StateDirectoryEnvironmentTests {
+    @Test func aRunWithAFailedReminderReportsItAndExitsOne() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders()
+        store.failingWrites = ["Buy milk"]
+        let output = FakeOutput()
+
+        let code = try await sync(store, output, todos: [ThingsTodo(uuid: "U1", title: "Buy milk"), ThingsTodo(uuid: "U2", title: "Buy eggs")])
+
+        #expect(code == 1)
+        #expect(store.openReminders(inListTitled: fallbackListTitle) == ["Buy eggs"])
+        #expect(output.errLines.contains { $0.contains("Failed to create 'Buy milk'") && $0.contains("could not save") })
+        #expect(output.outLines.contains { $0.contains("1 create, 1 failed") })
+    }
+
+    @Test func afterAFailureNoListIsDeletedOrForgotten() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders(lists: [
+            CalendarRef(id: "CAL-P1", title: "Done"), CalendarRef(id: "CAL-P3", title: "Open"), fallbackCalendar(),
+        ])
+        store.failingWrites = ["Buy milk"]
+        let registered = [
+            "P1": RegistryEntry(calendarID: "CAL-P1", title: "Done"),
+            "P2": RegistryEntry(calendarID: "CAL-P3", title: "Shared"),
+            "P3": RegistryEntry(calendarID: "CAL-P3", title: "Open"),
+        ]
+        try save(Registry(projects: registered), to: registryPath(root: dir))
+
+        _ = try await sync(
+            store, FakeOutput(), SyncOptions(allowListDeletion: true), todos: [ThingsTodo(uuid: "U1", title: "Buy milk")],
+            projects: [
+                ThingsProject(uuid: "P1", title: "Done", status: "completed"),
+                ThingsProject(uuid: "P2", title: "Shared", status: "completed"),
+                ThingsProject(uuid: "P3", title: "Open", status: "incomplete"),
+            ])
+
+        #expect(store.listID(titled: "Done") == "CAL-P1")
+        #expect(try load(from: registryPath(root: dir)).projects.keys.sorted() == ["P1", "P2", "P3"])
+    }
+
+    @Test func aFailureAlongsideHeldBackClosuresDoesNotClaimTheRestWasDone() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders(lists: [fallbackCalendar()])
+        var items: [String: StateEntry] = [:]
+        for i in 0...10 {
+            items["U\(i)"] = StateEntry(reminderID: store.addReminder(titled: "old \(i)", to: "INBOX", mirroring: "U\(i)"), hash: "h")
+        }
+        try save(State(targetList: fallbackListTitle, items: items), to: inboxStatePath(root: dir))
+        store.failingWrites = ["Buy milk"]
+        let output = FakeOutput()
+
+        _ = try await sync(store, output, todos: [ThingsTodo(uuid: "NEW", title: "Buy milk")])
+
+        #expect(output.errLines.contains { $0.contains("Refusing:") })
+        #expect(!output.errLines.contains { $0.contains("everything else was done") })
+    }
+
+    @Test func earlierFailuresArePrintedWhenAStateSaveStopsTheRun() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        // A file where the project state folder belongs, so that save fails.
+        try Data().write(to: dir.appendingPathComponent("projects"))
+        let store = InMemoryReminders()
+        store.failingWrites = ["Buy milk"]
+        let output = FakeOutput()
+
+        await #expect(throws: StateError.self) {
+            _ = try await sync(
+                store, output, todos: [ThingsTodo(uuid: "U1", title: "Buy milk"), ThingsTodo(uuid: "U2", title: "Buy tiles", projectUUID: "P1")],
+                projects: [ThingsProject(uuid: "P1", title: "Website", status: "incomplete")])
+        }
+
+        #expect(output.errLines.contains { $0.contains("Buy milk") })
+    }
+}
