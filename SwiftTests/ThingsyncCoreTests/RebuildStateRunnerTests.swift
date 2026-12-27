@@ -311,3 +311,44 @@ extension StateDirectoryEnvironmentTests {
         #expect(code == 0)
     }
 }
+
+private func rebuild(_ store: InMemoryReminders) async throws {
+    _ = try await RebuildStateRunner(sink: store, calendarManager: store, output: FakeOutput())
+        .run(loadTodos: { [tiles] }, loadProjects: { [websiteProject] })
+}
+
+extension StateDirectoryEnvironmentTests {
+    @Test func aRebuildClearsACorruptFileItDidNotRewrite() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let paths = [projectStatePath("P1", root: dir), inboxStatePath(root: dir)]
+        try FileManager.default.createDirectory(at: paths[0].deletingLastPathComponent(), withIntermediateDirectories: true)
+        for path in paths {
+            try Data("not json".utf8).write(to: path)
+        }
+        let store = InMemoryReminders()
+
+        try await rebuild(store)
+        let code = try await SyncRunner(sink: store, calendarManager: store, output: FakeOutput())
+            .run(SyncOptions(), loadTodos: { [tiles] }, loadProjects: { [websiteProject] })
+
+        #expect(code == 0)
+    }
+
+    @Test func aRebuildLeavesTheLockAndUnknownFilesAlone() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let projectsFolder = projectStatePath("P1", root: dir).deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: projectsFolder, withIntermediateDirectories: true)
+        let unknown = [dir.appendingPathComponent("notes.txt"), projectsFolder.appendingPathComponent("notes.txt")]
+        for path in unknown {
+            try Data().write(to: path)
+        }
+
+        try await rebuild(InMemoryReminders())
+
+        for path in unknown + [dir.appendingPathComponent("sync.lock")] {
+            #expect(FileManager.default.fileExists(atPath: path.path))
+        }
+    }
+}

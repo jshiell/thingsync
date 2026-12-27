@@ -52,6 +52,7 @@ public final class RebuildStateRunner {
         let regPath = registryPath()
         var registry = Registry()
         var recovered = 0
+        var written: Set<String> = []
 
         for project in openProjects.sorted(by: { $0.uuid < $1.uuid }) {
             if let split = splitLists[project.uuid] {
@@ -67,9 +68,9 @@ public final class RebuildStateRunner {
             for (uuid, identifier) in scanByID[list.calendarID]!.marked where todoByUUID[uuid]?.projectUUID == project.uuid {
                 items[uuid] = StateEntry(reminderID: identifier, hash: "")
             }
-            try save(
-                State(targetList: listTitle(for: project), items: items, projectUUID: project.uuid), to: projectStatePath(project.uuid)
-            )
+            let path = projectStatePath(project.uuid)
+            try save(State(targetList: listTitle(for: project), items: items, projectUUID: project.uuid), to: path)
+            written.insert(path.lastPathComponent)
             registry.projects[project.uuid] = RegistryEntry(calendarID: list.calendarID, title: list.title)
             recovered += items.count
         }
@@ -99,6 +100,7 @@ public final class RebuildStateRunner {
                 items[uuid] = StateEntry(reminderID: identifier, hash: "")
             }
             try save(State(targetList: fallbackListTitle, items: items, projectUUID: nil), to: inboxStatePath())
+            written.insert(inboxStatePath().lastPathComponent)
             recovered += items.count
         }
 
@@ -116,9 +118,25 @@ public final class RebuildStateRunner {
         }
 
         try save(registry, to: regPath)
+        try removeStateFiles(except: written)
         output.out("")
         output.out("Recovered \(recovered) mappings across \(existingCalendars.count) lists into \(regPath.deletingLastPathComponent().path)")
         return 0
+    }
+
+    /// A file this rebuild didn't write is out of date, and may be the corrupt
+    /// one it was run to replace.
+    private func removeStateFiles(except written: Set<String>) throws {
+        let projectsFolder = projectStatePath("any").deletingLastPathComponent()
+        let projectFiles = (try? FileManager.default.contentsOfDirectory(at: projectsFolder, includingPropertiesForKeys: nil)) ?? []
+        let stateFiles = projectFiles.filter { $0.pathExtension == "json" } + [inboxStatePath()]
+        for file in stateFiles where !written.contains(file.lastPathComponent) && FileManager.default.fileExists(atPath: file.path) {
+            do {
+                try FileManager.default.removeItem(at: file)
+            } catch {
+                throw StateError("failed to remove \(file.path): \(error.localizedDescription)")
+            }
+        }
     }
 
     /// Open to-dos whose only reminders have a link without a stamp. Recording
