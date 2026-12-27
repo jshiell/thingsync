@@ -40,3 +40,5 @@ None found: no test pins `keep` lines, `skip`, `unchanged` or the raw errors.
 
 ## Deviations
 - Cycle 5 (82ea2c9): the summary also counts failures (`1 create, 1 failed`), so a run where every write failed doesn't say "nothing to do". Not in the plan.
+- Audit fix (3fcac36): a real run prints `delete_list` and `forget_list` only once the list has been deleted or forgotten, so those lines now follow the reminder lines. A dry run still previews them.
+- Audit fix (d7f6654): a log line that can't be written is dropped instead of crashing the run; the README no longer says every run ends with the summary line.
