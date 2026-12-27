@@ -320,11 +320,13 @@ public final class SyncRunner {
 
             if executeThisOne {
                 executedListActions.append(action)
-                // A list left as it is matters only when previewing; a refused
-                // deletion gets its own line below.
+                // A list left as it is matters only when previewing, and a refused
+                // deletion gets its own line below. A real run reports a
+                // deletion or a forgetting once it has happened.
                 let isUnchanged = action.kind == .keep && action.reason == nil
                 let isRefusedDeletion = action.kind == .deleteList && !options.allowListDeletion
-                if !isRefusedDeletion, options.dryRun || !isUnchanged {
+                let isDoneLater = action.kind == .deleteList || action.kind == .forgetList
+                if !isRefusedDeletion, options.dryRun || !(isUnchanged || isDoneLater) {
                     output.out(describeListAction(action))
                 }
             }
@@ -460,9 +462,11 @@ public final class SyncRunner {
             for action in confirmedDeletions {
                 try calendarManager.delete(calendarID: action.calendarID!)
                 try stopTracking(projectUUID: action.projectUUID, registry: &registry)
+                output.out(describeListAction(action))
             }
             for action in executedListActions where action.kind == .forgetList {
                 try stopTracking(projectUUID: action.projectUUID, registry: &registry)
+                output.out(describeListAction(action))
             }
         }
 

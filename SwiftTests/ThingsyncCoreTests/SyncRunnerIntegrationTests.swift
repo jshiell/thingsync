@@ -673,3 +673,32 @@ extension StateDirectoryEnvironmentTests {
         #expect(output.outLines.last == "2026-12-31 23:26  nothing to do (1 unchanged)")
     }
 }
+
+extension StateDirectoryEnvironmentTests {
+    @Test(arguments: [false, true]) func aListIsReportedDeletedOrForgottenOnlyWhenItIs(aReminderFails: Bool) async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders(lists: [
+            CalendarRef(id: "CAL-P1", title: "Done"), CalendarRef(id: "CAL-P3", title: "Open"), fallbackCalendar(),
+        ])
+        store.failingWrites = aReminderFails ? ["Buy milk"] : []
+        let registered = [
+            "P1": RegistryEntry(calendarID: "CAL-P1", title: "Done"),
+            "P2": RegistryEntry(calendarID: "CAL-P3", title: "Shared"),
+            "P3": RegistryEntry(calendarID: "CAL-P3", title: "Open"),
+        ]
+        try save(Registry(projects: registered), to: registryPath(root: dir))
+        let output = FakeOutput()
+
+        _ = try await sync(
+            store, output, SyncOptions(allowListDeletion: true), todos: [ThingsTodo(uuid: "U1", title: "Buy milk")],
+            projects: [
+                ThingsProject(uuid: "P1", title: "Done", status: "completed"),
+                ThingsProject(uuid: "P2", title: "Shared", status: "completed"),
+                ThingsProject(uuid: "P3", title: "Open", status: "incomplete"),
+            ])
+
+        #expect(output.outLines.contains { $0.contains("delete_list") } == !aReminderFails)
+        #expect(output.outLines.contains { $0.contains("forget_list") } == !aReminderFails)
+    }
+}
