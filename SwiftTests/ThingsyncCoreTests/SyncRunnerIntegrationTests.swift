@@ -592,3 +592,84 @@ extension StateDirectoryEnvironmentTests {
         #expect(output.errLines.last == "and 2 more")
     }
 }
+
+private let openProject = ThingsProject(uuid: "P1", title: "Website", status: "incomplete")
+private let finishedProject = ThingsProject(uuid: "P1", title: "Website", status: "completed")
+
+extension StateDirectoryEnvironmentTests {
+    @Test func keepLinesAppearOnADryRunOnly() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders()
+        _ = try await sync(store, FakeOutput(), todos: [], projects: [openProject])
+        let real = FakeOutput()
+        let dry = FakeOutput()
+
+        _ = try await sync(store, real, todos: [], projects: [openProject])
+        _ = try await sync(store, dry, SyncOptions(dryRun: true), todos: [], projects: [openProject])
+
+        #expect(!real.outLines.contains { $0.contains("keep") })
+        #expect(dry.outLines.contains { $0.contains("keep") })
+    }
+
+    @Test func aRefusalPrintsOnARealRun() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders(lists: [CalendarRef(id: "CAL-P1", title: "Website"), fallbackCalendar()])
+        store.addReminder(titled: "hand-made", to: "CAL-P1")
+        try save(Registry(projects: ["P1": RegistryEntry(calendarID: "CAL-P1", title: "Website")]), to: registryPath(root: dir))
+        let output = FakeOutput()
+
+        _ = try await sync(store, output, todos: [], projects: [finishedProject])
+
+        #expect(output.outLines.contains { $0.contains("refused") && $0.contains("foreign") })
+    }
+
+    @Test(arguments: [false, true]) func aRefusedListDeletionTakesOneLine(dryRun: Bool) async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders(lists: [CalendarRef(id: "CAL-P1", title: "Website"), fallbackCalendar()])
+        try save(Registry(projects: ["P1": RegistryEntry(calendarID: "CAL-P1", title: "Website")]), to: registryPath(root: dir))
+        let output = FakeOutput()
+
+        _ = try await sync(store, output, SyncOptions(dryRun: dryRun), todos: [], projects: [finishedProject])
+
+        #expect(output.outLines.filter { $0.contains("'Website'") }.count == 1)
+    }
+
+    @Test func heldBackClosuresAreListedOnADryRunOnly() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders(lists: [fallbackCalendar()])
+        var items: [String: StateEntry] = [:]
+        for i in 0...10 {
+            items["U\(i)"] = StateEntry(reminderID: store.addReminder(titled: "old \(i)", to: "INBOX", mirroring: "U\(i)"), hash: "h")
+        }
+        try save(State(targetList: fallbackListTitle, items: items), to: inboxStatePath(root: dir))
+        let real = FakeOutput()
+        let dry = FakeOutput()
+
+        _ = try await sync(store, dry, SyncOptions(dryRun: true), todos: [])
+        _ = try await sync(store, real, todos: [])
+
+        #expect(dry.outLines.filter { $0.contains("complete  U") }.count == 11)
+        #expect(!real.outLines.contains { $0.contains("complete  U") })
+    }
+
+    @Test func theSummaryStartsWithTheTimeAndLeavesSkipsToTheUnchangedCount() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders()
+        let todos = [ThingsTodo(uuid: "U1", title: "Buy milk")]
+        _ = try await sync(store, FakeOutput(), todos: todos)
+        let output = FakeOutput()
+        let runner = SyncRunner(
+            sink: store, calendarManager: store, output: output,
+            now: { Date(timeIntervalSince1970: 1_798_759_560) }, timeZone: TimeZone(secondsFromGMT: 0)!
+        )
+
+        _ = try await runner.run(SyncOptions(), loadTodos: { todos }, loadProjects: { [] })
+
+        #expect(output.outLines.last == "2026-12-31 23:26  nothing to do (1 unchanged)")
+    }
+}

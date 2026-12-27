@@ -214,11 +214,18 @@ public final class SyncRunner {
     private let sink: ReminderSinking
     private let calendarManager: CalendarManaging
     private let output: Output
+    private let now: () -> Date
+    private let timeZone: TimeZone
 
-    public init(sink: ReminderSinking, calendarManager: CalendarManaging, output: Output) {
+    public init(
+        sink: ReminderSinking, calendarManager: CalendarManaging, output: Output,
+        now: @escaping () -> Date = { Date() }, timeZone: TimeZone = .current
+    ) {
         self.sink = sink
         self.calendarManager = calendarManager
         self.output = output
+        self.now = now
+        self.timeZone = timeZone
     }
 
     public func run(
@@ -313,7 +320,13 @@ public final class SyncRunner {
 
             if executeThisOne {
                 executedListActions.append(action)
-                output.out(describeListAction(action))
+                // A list left as it is matters only when previewing; a refused
+                // deletion gets its own line below.
+                let isUnchanged = action.kind == .keep && action.reason == nil
+                let isRefusedDeletion = action.kind == .deleteList && !options.allowListDeletion
+                if !isRefusedDeletion, options.dryRun || !isUnchanged {
+                    output.out(describeListAction(action))
+                }
             }
         }
 
@@ -398,14 +411,19 @@ public final class SyncRunner {
         // Phase 4: output, the bulk-destruction gate, execution, confirmed
         // list deletions, tally summary.
         let interesting = reminderActions.filter { $0.kind != .skip }
+        let bulkRefusal = refusalForBulkDestruction(reminderActions, allowBulk: options.allowBulk)
         for action in interesting {
-            output.out(describe(action))
+            // A real run only counts what it holds back, or a scheduled one
+            // would list it all again every time.
+            let isHeldBack = bulkRefusal != nil && destructiveActionKinds.contains(action.kind)
+            if options.dryRun || !isHeldBack {
+                output.out(describe(action))
+            }
         }
         let skipped = reminderActions.count - interesting.count
 
         let deletions = executedListActions.filter { $0.kind == .deleteList }
         let confirmedDeletions = options.allowListDeletion ? deletions : []
-        let bulkRefusal = refusalForBulkDestruction(reminderActions, allowBulk: options.allowBulk)
         if !options.allowListDeletion {
             let alsoBulk = bulkRefusal == nil ? "" : ", and this run needs --allow-bulk too"
             for action in deletions {
@@ -415,7 +433,7 @@ public final class SyncRunner {
 
         if options.dryRun {
             output.out("")
-            output.out("\(interesting.count) actions, \(skipped) unchanged. Nothing written (--dry-run).")
+            output.out("\(time())  \(interesting.count) actions, \(skipped) unchanged. Nothing written (--dry-run).")
             return 0
         }
 
@@ -448,13 +466,13 @@ public final class SyncRunner {
             }
         }
 
-        var summaryParts = tally.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.value) \($0.key.rawValue)" }
+        var summaryParts = tally.filter { $0.key != .skip }.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.value) \($0.key.rawValue)" }
         if !failures.isEmpty {
             summaryParts.append("\(failures.count) failed")
         }
         let summary = summaryParts.isEmpty ? "nothing to do" : summaryParts.joined(separator: ", ")
         output.out("")
-        output.out("\(summary) (\(skipped) unchanged)")
+        output.out("\(time())  \(summary) (\(skipped) unchanged)")
 
         if let bulkRefusal {
             output.err("")
@@ -463,6 +481,10 @@ public final class SyncRunner {
             return 1
         }
         return failures.isEmpty ? 0 : 1
+    }
+
+    private func time() -> String {
+        timestamp(now(), in: timeZone)
     }
 
     /// A few lines are enough: the same reminders fail again every run.
