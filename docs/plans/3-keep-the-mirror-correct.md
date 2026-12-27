@@ -65,3 +65,7 @@ Don't delete state files or run `rebuild-state` between installing and the first
 - `RebuildStateRunnerTests.swift:101` checks only for the to-do's ID in the orphan message, so it should pass unchanged.
 
 ## Deviations
+- Cycle 9 (30dc19f): `RebuildStateRunnerTests` now also checks that the orphan message says the next sync closes them. The plan expected that test to pass unchanged.
+- Audit fix (61373cc): the stranded-reminder script counts only the Inbox state file and the files of registered projects, as sync does.
+- Audit fix (05e4ad7): a date read from another calendar is converted in that calendar's time zone.
+- Audit fix (45b4c70): added a live test that ticks a repeating reminder and reopens it (not yet run), Core tests for another `via` value and a stamped copy in another list, and README lines on copies and stranded reminders.
