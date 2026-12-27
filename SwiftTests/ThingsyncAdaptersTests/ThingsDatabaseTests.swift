@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import ThingsyncCore
 @testable import ThingsyncAdapters
@@ -214,4 +215,20 @@ private let completed = 3
     #expect(rows[0].project == "P1")
     #expect(rows[0].projectTitle == "Website")
     #expect(rows[0].heading == nil)
+}
+
+@Test func aMissingDatabaseIsAThingsError() {
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+
+    #expect(throws: ThingsError.self) { try ThingsDatabase(path: path) }
+}
+
+@Test func aDatabaseWithoutTheTaskTableIsAThingsError() throws {
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite").path
+    try SQLiteConnection(path: path, flags: [.readWrite, .create]).execute("create table t (x)")
+
+    let database = try ThingsDatabase(path: path)
+
+    #expect(throws: ThingsError.self) { try database.projects(status: nil) }
+    #expect(throws: ThingsError.self) { try database.tasks(type: .toDo, status: nil) }
 }

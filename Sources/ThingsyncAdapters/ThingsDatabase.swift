@@ -38,6 +38,14 @@ private func firstGlobMatch(_ pattern: String) -> String? {
     return String(cString: first)
 }
 
+private func reportingThingsErrors<T>(_ read: () throws -> T) throws -> T {
+    do {
+        return try read()
+    } catch let error as SQLiteError {
+        throw ThingsError(error.message)
+    }
+}
+
 private enum TaskTypeCode: Int32 {
     case toDo = 0
     case project = 1
@@ -170,31 +178,37 @@ public final class ThingsDatabase: ThingsReading, @unchecked Sendable {
     private let connection: SQLiteConnection
 
     public init(path: String) throws {
-        connection = try SQLiteConnection(path: "file:\(path)?mode=ro", flags: [.readOnly, .uri])
+        connection = try reportingThingsErrors {
+            try SQLiteConnection(path: "file:\(path)?mode=ro", flags: [.readOnly, .uri])
+        }
     }
 
     public func projects(status: ThingsStatus?) throws -> [ThingsProjectRow] {
-        try taskRows(type: .project, status: status?.code).map { row in
-            ThingsProjectRow(uuid: row.uuid, title: row.title, status: row.status, areaTitle: row.areaTitle)
+        try reportingThingsErrors {
+            try taskRows(type: .project, status: status?.code).map { row in
+                ThingsProjectRow(uuid: row.uuid, title: row.title, status: row.status, areaTitle: row.areaTitle)
+            }
         }
     }
 
     public func tasks(type: ThingsTaskType, status: ThingsStatus?) throws -> [ThingsRow] {
-        try taskRows(type: type.code, status: status?.code).map { row in
-            ThingsRow(
-                uuid: row.uuid,
-                title: row.title,
-                notes: row.notes,
-                areaTitle: row.areaTitle,
-                project: row.project,
-                projectTitle: row.projectTitle,
-                heading: row.heading,
-                headingTitle: row.headingTitle,
-                tags: row.hasTags ? try tags(forTask: row.uuid) : [],
-                checklist: row.hasChecklist ? try checklistItems(forTask: row.uuid) : [],
-                deadline: ThingsDate.decode(row.deadline ?? 0)?.iso,
-                startDate: ThingsDate.decode(row.startDate ?? 0)?.iso
-            )
+        try reportingThingsErrors {
+            try taskRows(type: type.code, status: status?.code).map { row in
+                ThingsRow(
+                    uuid: row.uuid,
+                    title: row.title,
+                    notes: row.notes,
+                    areaTitle: row.areaTitle,
+                    project: row.project,
+                    projectTitle: row.projectTitle,
+                    heading: row.heading,
+                    headingTitle: row.headingTitle,
+                    tags: row.hasTags ? try tags(forTask: row.uuid) : [],
+                    checklist: row.hasChecklist ? try checklistItems(forTask: row.uuid) : [],
+                    deadline: ThingsDate.decode(row.deadline ?? 0)?.iso,
+                    startDate: ThingsDate.decode(row.startDate ?? 0)?.iso
+                )
+            }
         }
     }
 

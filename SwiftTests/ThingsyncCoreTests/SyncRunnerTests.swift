@@ -188,3 +188,10 @@ private func manyCompletions(_ count: Int) -> [SyncAction] {
     #expect(report?.message == "State error: registry is unreadable")
     #expect(report?.code == 1)
 }
+
+@Test func aThingsErrorIsReportedWithThePointerToDoctor() {
+    let report = errorReport(for: ThingsError("cannot read the database"))
+
+    #expect(report?.message == "Things error: cannot read the database; run `thingsync doctor`")
+    #expect(report?.code == 1)
+}

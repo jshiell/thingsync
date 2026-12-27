@@ -62,9 +62,9 @@ struct SyncCommand: AsyncParsableCommand {
         let manager = EventKitCalendarManager(store: store)
         let runner = SyncRunner(sink: sink, calendarManager: manager, output: StandardOutput())
         let options = SyncOptions(project: project, dryRun: dryRun, onDone: onDone, allowBulk: allowBulk, allowListDeletion: allowListDeletion)
-        let database = try ThingsDatabase(path: thingsDatabasePath())
 
         do {
+            let database = try ThingsDatabase(path: thingsDatabasePath())
             let code = try await runner.run(
                 options,
                 loadTodos: { @Sendable in try ThingsyncCore.loadTodos(reader: database) },
@@ -95,9 +95,9 @@ struct RebuildStateCommand: AsyncParsableCommand {
         let sink = EventKitRemindersStore(store: store)
         let manager = EventKitCalendarManager(store: store)
         let runner = RebuildStateRunner(sink: sink, calendarManager: manager, output: StandardOutput())
-        let database = try ThingsDatabase(path: thingsDatabasePath())
 
         do {
+            let database = try ThingsDatabase(path: thingsDatabasePath())
             let code = try await runner.run(
                 loadTodos: { @Sendable in try ThingsyncCore.loadTodos(reader: database) },
                 loadProjects: { @Sendable in try ThingsyncCore.loadProjects(reader: database) }

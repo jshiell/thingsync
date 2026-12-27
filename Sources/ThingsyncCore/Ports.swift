@@ -9,6 +9,17 @@ public struct RemindersError: Error, Equatable, CustomStringConvertible {
     public var description: String { message }
 }
 
+/// The Things database could not be read.
+public struct ThingsError: Error, Equatable, CustomStringConvertible {
+    public let message: String
+
+    public init(_ message: String) {
+        self.message = message
+    }
+
+    public var description: String { message }
+}
+
 /// One of thingsync's own Reminders lists — a value type, never the live
 /// EventKit object, so calendar identity can cross the Core/Adapters
 /// boundary without dragging non-`Sendable` EventKit types with it.

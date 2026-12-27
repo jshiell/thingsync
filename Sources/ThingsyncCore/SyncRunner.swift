@@ -73,6 +73,9 @@ public func errorReport(for error: Error) -> (message: String, code: Int32)? {
     if let error = error as? RemindersError {
         return ("Reminders error: \(error)", 1)
     }
+    if let error = error as? ThingsError {
+        return ("Things error: \(error); run `thingsync doctor`", 1)
+    }
     return nil
 }
 
