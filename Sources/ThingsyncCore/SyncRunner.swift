@@ -475,7 +475,6 @@ public final class SyncRunner {
         output.out("\(time())  \(summary) (\(skipped) unchanged)")
 
         if let bulkRefusal {
-            output.err("")
             let rest = failures.isEmpty ? "; everything else was done" : ""
             output.err("Refusing: \(bulkRefusal) Those reminders, and the lists of closed projects, were left alone\(rest).")
             return 1

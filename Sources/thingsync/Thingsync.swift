@@ -75,7 +75,7 @@ struct SyncCommand: AsyncParsableCommand {
             throw error
         } catch {
             if let (message, code) = errorReport(for: error) {
-                FileHandle.standardError.write(Data((message + "\n").utf8))
+                StandardOutput().err(message)
                 throw ExitCode(code)
             }
             throw error
@@ -107,7 +107,7 @@ struct RebuildStateCommand: AsyncParsableCommand {
             throw error
         } catch {
             if let (message, code) = errorReport(for: error) {
-                FileHandle.standardError.write(Data((message + "\n").utf8))
+                StandardOutput().err(message)
                 throw ExitCode(code)
             }
             throw error
