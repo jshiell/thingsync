@@ -139,3 +139,17 @@ func creatingAListDoesNotRequireScanningItFirst() async throws {
     let titlesBefore = manager.allCalendars().map(\.title)
     #expect(!titlesBefore.contains("thingsync-absent-list"))
 }
+
+@Test(.tags(.live), .enabled(if: liveEnabled()))
+@MainActor
+func theScanReportsAPlainLink() async throws {
+    let live = try await LiveCalendar.make()
+    defer { live.tearDown() }
+
+    for link in ["things:///show?id=PLAIN-UUID", "things:///show?id=STAMPED-UUID&via=thingsync"] {
+        _ = try live.sink.create(calendarID: live.calendar.id, payload: ReminderPayload(title: link, notes: "", url: link))
+    }
+
+    let scan = try await live.manager.scan(calendarIDs: [live.calendar.id])[0]
+    #expect(scan.plainLinks == ["PLAIN-UUID"])
+}

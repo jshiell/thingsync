@@ -82,11 +82,16 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
         calendarIDs.map { id in
             let contents = reminders.filter { $0.value.calendarID == id }
             var marked: [String: String] = [:]
+            var plainLinks: Set<String> = []
             for (reminderID, reminder) in contents where !reminder.isCompleted {
-                if let uuid = reminder.todoUUID { marked[uuid] = reminderID }
+                if let uuid = reminder.todoUUID {
+                    marked[uuid] = reminderID
+                    if !isStampedLink(reminder.url) { plainLinks.insert(uuid) }
+                }
             }
             return CalendarScan(
                 calendarID: id, title: lists.first { $0.id == id }?.title ?? "", marked: marked,
+                plainLinks: plainLinks,
                 hasForeignReminder: contents.values.contains { $0.todoUUID == nil }
             )
         }

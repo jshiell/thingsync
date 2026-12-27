@@ -43,12 +43,15 @@ public struct CalendarScan: Hashable, Sendable {
     public let calendarID: String
     public let title: String
     public let marked: [String: String]
+    /// To-dos named by an open reminder's link that carries no stamp.
+    public let plainLinks: Set<String>
     public let hasForeignReminder: Bool
 
-    public init(calendarID: String, title: String, marked: [String: String], hasForeignReminder: Bool) {
+    public init(calendarID: String, title: String, marked: [String: String], plainLinks: Set<String>, hasForeignReminder: Bool) {
         self.calendarID = calendarID
         self.title = title
         self.marked = marked
+        self.plainLinks = plainLinks
         self.hasForeignReminder = hasForeignReminder
     }
 }

@@ -34,6 +34,12 @@ public final class RebuildStateRunner {
         let existingCalendars = calendarManager.allCalendars()
         let scans = try await calendarManager.scan(calendarIDs: existingCalendars.map(\.id))
 
+        let unstamped = unstampedReminders(todos, in: scans)
+        if !unstamped.isEmpty {
+            refuse(unstamped)
+            return 1
+        }
+
         let lists = calendarInfos(existingCalendars: existingCalendars, scans: scans, todoByUUID: todoByUUID)
         let scanByID = Dictionary(uniqueKeysWithValues: scans.map { ($0.calendarID, $0) })
 
@@ -113,6 +119,25 @@ public final class RebuildStateRunner {
         output.out("")
         output.out("Recovered \(recovered) mappings across \(existingCalendars.count) lists into \(regPath.deletingLastPathComponent().path)")
         return 0
+    }
+
+    /// Open to-dos whose only reminders have a link without a stamp. Recording
+    /// nothing for them would have the next sync create them all again.
+    private func unstampedReminders(_ todos: [ThingsTodo], in scans: [CalendarScan]) -> [(todo: ThingsTodo, list: String)] {
+        let stamped = Set(scans.flatMap(\.marked.keys))
+        return todos.filter { !stamped.contains($0.uuid) }.flatMap { todo in
+            scans.filter { $0.plainLinks.contains(todo.uuid) }.map { (todo, $0.title) }
+        }
+    }
+
+    private func refuse(_ unstamped: [(todo: ThingsTodo, list: String)]) {
+        output.err("Refusing: nothing was written. thingsync no longer counts these reminders as its own, because their links have no stamp:")
+        for (todo, list) in unstamped {
+            output.err("  \(pythonRepr(todo.title)) in list \(pythonRepr(list))")
+        }
+        output.err(
+            "For each, delete the reminder if thingsync made it (the next sync recreates it), or remove its link if you made it. Then run rebuild-state again."
+        )
     }
 
     /// Every list holding a project's reminders, for the projects that have

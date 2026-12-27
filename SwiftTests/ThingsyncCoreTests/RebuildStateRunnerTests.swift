@@ -268,3 +268,46 @@ extension StateDirectoryEnvironmentTests {
         #expect(try load(from: registryPath(root: dir)).projects["P1"]?.calendarID == "CAL-P1")
     }
 }
+
+private func websiteScan(marked: [String: String] = [:], plainLinks: Set<String>) -> FakeCalendarManager {
+    FakeCalendarManager(
+        calendars: [CalendarRef(id: "CAL-P1", title: "Website")],
+        scans: [
+            CalendarScan(calendarID: "CAL-P1", title: "Website", marked: marked, plainLinks: plainLinks, hasForeignReminder: false)
+        ])
+}
+
+private let tiles = ThingsTodo(uuid: "U1", title: "Buy tiles", projectUUID: "P1")
+private let websiteProject = ThingsProject(uuid: "P1", title: "Website", status: "incomplete")
+
+extension StateDirectoryEnvironmentTests {
+    @Test func aRebuildBeforeLinksAreStampedIsRefusedAndWritesNothing() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let state = State(targetList: "Website", items: ["U1": StateEntry(reminderID: "R1", hash: "h")], projectUUID: "P1")
+        try save(state, to: projectStatePath("P1", root: dir))
+        let output = FakeOutput()
+        let runner = RebuildStateRunner(sink: FakeSink(), calendarManager: websiteScan(plainLinks: ["U1"]), output: output)
+
+        let code = try await runner.run(loadTodos: { [tiles] }, loadProjects: { [websiteProject] })
+
+        #expect(code == 1)
+        #expect(try load(from: projectStatePath("P1", root: dir), targetList: "Website", projectUUID: "P1") == state)
+        #expect(!FileManager.default.fileExists(atPath: registryPath(root: dir).path))
+        let message = output.errLines.joined(separator: "\n")
+        #expect(message.contains("'Buy tiles' in list 'Website'"))
+        #expect(message.contains("delete the reminder"))
+        #expect(message.contains("remove its link"))
+    }
+
+    @Test func aStampedReminderBesideAPlainOneDoesNotStopARebuild() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let runner = RebuildStateRunner(
+            sink: FakeSink(), calendarManager: websiteScan(marked: ["U1": "R1"], plainLinks: ["U1"]), output: FakeOutput())
+
+        let code = try await runner.run(loadTodos: { [tiles] }, loadProjects: { [websiteProject] })
+
+        #expect(code == 0)
+    }
+}

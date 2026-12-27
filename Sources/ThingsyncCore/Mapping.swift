@@ -15,6 +15,12 @@ public func markerURL(_ uuid: String) -> String {
     "things:///show?id=\(uuid)"
 }
 
+/// Whether thingsync stamped `url` as one it wrote.
+public func isStampedLink(_ url: String?) -> Bool {
+    guard let url, let components = URLComponents(string: url) else { return false }
+    return components.queryItems?.contains { $0.name == "via" && $0.value == "thingsync" } ?? false
+}
+
 /// Recover the Things UUID from a marker URL, or nil if it is not one.
 public func uuidFromMarker(_ url: String?) -> String? {
     guard let url, let components = URLComponents(string: url) else { return nil }

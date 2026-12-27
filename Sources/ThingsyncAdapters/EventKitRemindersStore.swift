@@ -109,12 +109,16 @@ public final class EventKitCalendarManager: CalendarManaging {
         )
 
         var marked: [String: [String: String]] = [:]
+        var plain: [String: Set<String>] = [:]
         var foreign: Set<String> = []
 
         for reminder in incomplete {
             let calendarID = reminder.calendar.calendarIdentifier
             if let uuid = uuidFromMarker(reminder.url?.absoluteString) {
                 marked[calendarID, default: [:]][uuid] = reminder.calendarItemIdentifier
+                if !isStampedLink(reminder.url?.absoluteString) {
+                    plain[calendarID, default: []].insert(uuid)
+                }
             } else {
                 foreign.insert(calendarID)
             }
@@ -131,6 +135,7 @@ public final class EventKitCalendarManager: CalendarManaging {
                 calendarID: id,
                 title: cache[id]?.title ?? "",
                 marked: marked[id] ?? [:],
+                plainLinks: plain[id] ?? [],
                 hasForeignReminder: foreign.contains(id)
             )
         }
