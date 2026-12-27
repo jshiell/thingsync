@@ -25,7 +25,9 @@ This is worth understanding before you run it.
   is its own (see "Deleting a project's list" below).
 - Reminders you created by hand in any thingsync-owned list are **never**
   touched, even if they link to a to-do in Things. thingsync only ever modifies
-  reminders — and lists — it can prove are its own.
+  reminders — and lists — it can prove are its own. A copy of a mirrored
+  reminder that keeps its stamped link counts as thingsync's, so it is closed
+  once the to-do is finished.
 - A to-do you finish in Things has its reminder completed (or deleted, with
   `--on-done delete`) even if thingsync's state was lost. These count towards
   the 10-reminder limit.
@@ -227,6 +229,8 @@ agent, sync once with the old version, and run this to list any such reminders:
 ```sh
 swift scripts/find-stranded-reminders.swift
 ```
+
+Close each reminder it lists, or remove its link if you made it.
 
 Don't delete state files or run `rebuild-state` between installing and the first
 full sync.

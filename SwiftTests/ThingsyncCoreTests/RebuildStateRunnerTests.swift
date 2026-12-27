@@ -352,3 +352,21 @@ extension StateDirectoryEnvironmentTests {
         }
     }
 }
+
+extension StateDirectoryEnvironmentTests {
+    @Test func aStampedReminderInAnotherListDoesNotStopARebuild() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let manager = FakeCalendarManager(
+            calendars: [CalendarRef(id: "CAL-P1", title: "Website"), CalendarRef(id: "MINE", title: "Personal")],
+            scans: [
+                CalendarScan(calendarID: "CAL-P1", title: "Website", marked: ["U1": "R1"], hasForeignReminder: false),
+                CalendarScan(calendarID: "MINE", title: "Personal", marked: [:], plainLinks: ["U1"], hasForeignReminder: true),
+            ])
+        let runner = RebuildStateRunner(sink: FakeSink(), calendarManager: manager, output: FakeOutput())
+
+        let code = try await runner.run(loadTodos: { [tiles] }, loadProjects: { [websiteProject] })
+
+        #expect(code == 0)
+    }
+}

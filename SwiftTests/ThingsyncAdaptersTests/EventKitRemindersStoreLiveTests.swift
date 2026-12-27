@@ -216,3 +216,31 @@ func completingARepeatingReminderLeavesNothingOpen() async throws {
     let scan = try await live.manager.scan(calendarIDs: [live.calendar.id])[0]
     #expect(scan.marked == [:])
 }
+
+@Test(.tags(.live), .enabled(if: liveEnabled()))
+@MainActor
+func restoringATickedRepeatingReminderLeavesOneOpenCopy() async throws {
+    let live = try await LiveCalendar.make()
+    defer { live.tearDown() }
+    let payload = ReminderPayload(
+        title: "tick and repeat", notes: "", url: markerURL("TICK-REPEAT-UUID"), dueDate: YearMonthDay(iso: "2026-08-25"))
+    let identifier = try live.sink.create(calendarID: live.calendar.id, payload: payload)
+    try editByHand(identifier, in: live)
+    let reminder = try #require(live.store.calendarItem(withIdentifier: identifier) as? EKReminder)
+    reminder.isCompleted = true
+    try live.store.save(reminder, commit: true)
+
+    try live.sink.update(identifier: identifier, payload: payload)
+
+    // A fresh store sees what a later run would.
+    let fresh = EKEventStore()
+    try await EventKitRemindersStore(store: fresh).requestAccess()
+    let calendar = try #require(fresh.calendar(withIdentifier: live.calendar.id))
+    let predicate = fresh.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: [calendar])
+    let open: Int = await withCheckedContinuation { continuation in
+        fresh.fetchReminders(matching: predicate) { reminders in
+            continuation.resume(returning: reminders?.filter { $0.url?.absoluteString == payload.url }.count ?? -1)
+        }
+    }
+    #expect(open == 1)
+}

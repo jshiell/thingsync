@@ -116,3 +116,7 @@ func aCompletedReminderWithEitherLinkIsThingsyncs(link: String) {
 @Test func aCompletedReminderWithNoThingsLinkIsHandMade() {
     #expect(reminderOwner(link: "https://example.com/", isCompleted: true) == .someoneElse(plainLink: nil))
 }
+
+@Test func onlyThingsyncsOwnStampCounts() {
+    #expect(reminderOwner(link: "things:///show?id=U1&via=other", isCompleted: false) == .someoneElse(plainLink: "U1"))
+}
