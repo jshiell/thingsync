@@ -25,10 +25,16 @@ func trackedIDs(in file: URL) -> [String] {
     return items.values.compactMap { $0["reminder_id"] }
 }
 
-let projects = root.appendingPathComponent("projects")
-let projectFiles = (try? FileManager.default.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil)) ?? []
+// Sync only reads the files of the projects in the registry, and the Inbox's. A
+// leftover file for any other project tracks nothing.
+let registry = root.appendingPathComponent("_projects.json")
+guard let data = try? Data(contentsOf: registry),
+    let document = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+    let registered = document["projects"] as? [String: Any]
+else { fail("cannot read \(registry.path); sync once with the old version first") }
+let projectFiles = registered.keys.map { root.appendingPathComponent("projects/\($0).json") }
 let inbox = root.appendingPathComponent("inbox.json")
-let stateFiles = (projectFiles + [inbox]).filter { $0.pathExtension == "json" && FileManager.default.fileExists(atPath: $0.path) }
+let stateFiles = (projectFiles + [inbox]).filter { FileManager.default.fileExists(atPath: $0.path) }
 if stateFiles.isEmpty { fail("no state files in \(root.path)") }
 let tracked = Set(stateFiles.flatMap(trackedIDs))
 
