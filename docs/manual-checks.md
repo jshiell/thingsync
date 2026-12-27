@@ -29,7 +29,8 @@ Unverified: that a run ends promptly while a Reminders call is still stuck.
 
 ## Plan 2: trustworthy background runs (`docs/plans/2-trustworthy-background-runs.md`)
 
-### 1. The agent writes timed lines to the new log — open
+### 1. The agent writes timed lines to the new log — verified 2026-12-27
+- **Evidence:** `~/Library/Logs/thingsync.log` held `11:51` and `11:56` lines, both `nothing to do (214 unchanged)`, with no `keep` lines. `launchctl print` showed `runs = 2`, `last exit code = 0`, a 300-second interval and that log path. The installed binary matched the release build of `42394c0`. `/tmp/thingsync.log` was still there.
 - **Note:** a build of `main` now includes plan 3. Follow plan 3's install check below, and check this at its last step.
 - **Steps:** install the new binary and plist together (`./scripts/build-and-sign.sh`, then copy the plist to `~/Library/LaunchAgents/`), run `launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync` and bootstrap it again. Wait five minutes, then delete `/tmp/thingsync.log`.
 - **Expected:** `~/Library/Logs/thingsync.log` has two timed summary lines, one from loading and one five minutes later, with no `keep` lines.
