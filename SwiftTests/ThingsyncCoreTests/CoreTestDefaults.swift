@@ -13,6 +13,19 @@ extension ReminderSinking {
     func contents(_ identifiers: [String]) -> [String: ReminderContents] { [:] }
 }
 
+/// The day the planner tests run on.
+let testToday = YearMonthDay(year: 2026, month: 12, day: 27)!
+
+/// `plan` on `testToday`.
+func plan(
+    todos: some Sequence<ThingsTodo>, items: [String: StateEntry], markers: [String: ReminderLocation], live: [String: String],
+    contents: [String: ReminderContents], calendarForProject: [ProjectKey: String], onDone: OnDone = .complete
+) -> [SyncAction] {
+    plan(
+        todos: todos, items: items, markers: markers, live: live, contents: contents, calendarForProject: calendarForProject,
+        today: testToday, onDone: onDone)
+}
+
 /// `plan` with every reminder holding exactly what its to-do would write.
 func plan(
     todos: some Sequence<ThingsTodo>, items: [String: StateEntry], markers: [String: ReminderLocation], live: [String: String],

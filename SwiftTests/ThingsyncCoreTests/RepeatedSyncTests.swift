@@ -28,9 +28,10 @@ private func todo(_ uuid: String, in project: String?) -> ThingsTodo {
 
 @discardableResult
 private func sync(
-    _ store: InMemoryReminders, _ options: SyncOptions = SyncOptions(), todos: [ThingsTodo], projects: [ThingsProject]
+    _ store: InMemoryReminders, _ options: SyncOptions = SyncOptions(), todos: [ThingsTodo], projects: [ThingsProject],
+    now: @escaping () -> Date = { Date() }, timeZone: TimeZone = .current
 ) async throws -> Int32 {
-    try await SyncRunner(sink: store, calendarManager: store, output: RecordedOutput())
+    try await SyncRunner(sink: store, calendarManager: store, output: RecordedOutput(), now: now, timeZone: timeZone)
         .run(options, loadTodos: { todos }, loadProjects: { projects })
 }
 
@@ -383,5 +384,23 @@ extension StateDirectoryEnvironmentTests {
 
         #expect(store.openReminders(inListTitled: "Alpha") == [])
         #expect(store.openReminders(inListTitled: "Beta") == ["to-do U2"])
+    }
+}
+
+extension StateDirectoryEnvironmentTests {
+    @Test(arguments: [(0, [String]()), (3600, ["to-do U1"])]) func aTodoIsCreatedOnceItsStartDateArrivesInTheMacsTimeZone(
+        secondsAhead: Int, expected: [String]
+    ) async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let lateOn31December = Date(timeIntervalSince1970: 1_798_759_560)  // 2026-12-31 23:26 UTC
+        let store = InMemoryReminders()
+        let todos = [ThingsTodo(uuid: "U1", title: "to-do U1", startDate: "2027-01-01")]
+
+        try await sync(
+            store, todos: todos, projects: [], now: { lateOn31December },
+            timeZone: try #require(TimeZone(secondsFromGMT: secondsAhead)))
+
+        #expect(store.openReminders(inListTitled: fallbackListTitle) == expected)
     }
 }

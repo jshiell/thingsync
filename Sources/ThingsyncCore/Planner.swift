@@ -100,6 +100,12 @@ public func resolve(
     return markers[uuid]
 }
 
+/// A to-do that starts after `today` is held back until then.
+private func isHeld(_ todo: ThingsTodo, on today: YearMonthDay) -> Bool {
+    guard let start = todo.startDate.flatMap(YearMonthDay.init(iso:)) else { return false }
+    return start > today
+}
+
 /// Decide what to do about every open to-do, and every to-do that has
 /// stopped being one, across every project at once.
 public func plan(
@@ -109,6 +115,7 @@ public func plan(
     live: [String: String],
     contents: [String: ReminderContents],
     calendarForProject: [ProjectKey: String],
+    today: YearMonthDay,
     onDone: OnDone = .complete
 ) -> [SyncAction] {
     var actions: [SyncAction] = []
@@ -126,6 +133,7 @@ public func plan(
         guard let found else {
             // Either never mirrored, or mirrored and since deleted by hand.
             // Both reduce to the same thing: nothing out there to update.
+            if isHeld(todo, on: today) { continue }
             actions.append(SyncAction(kind: .create, uuid: todo.uuid, payload: payload, calendarID: targetCalendar))
             continue
         }

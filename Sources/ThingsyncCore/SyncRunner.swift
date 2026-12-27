@@ -290,6 +290,8 @@ public final class SyncRunner {
         let lock = options.dryRun ? nil : try RunLock()
         defer { lock?.release() }
 
+        let today = YearMonthDay(now(), in: timeZone)
+
         let things = try ThingsRead(loadTodos: loadTodos, loadProjects: loadProjects)
         let (todos, projects) = (things.todos, things.projects)
 
@@ -355,7 +357,8 @@ public final class SyncRunner {
         let live = sink.resolveLive(allReminderIDs)
 
         var reminderActions = plan(
-            todos: todos, items: items, markers: markers, live: live, contents: sink.contents(Array(live.keys)), calendarForProject: calendarForProject, onDone: options.onDone
+            todos: todos, items: items, markers: markers, live: live, contents: sink.contents(Array(live.keys)), calendarForProject: calendarForProject, today: today,
+            onDone: options.onDone
         )
 
         // Leftovers are in no state file; file them with the Inbox's.

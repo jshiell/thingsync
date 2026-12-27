@@ -3,8 +3,8 @@ import Testing
 
 private let cal = "C1"
 
-private func todo(uuid: String = "U1", title: String = "Buy milk", projectUUID: String? = nil) -> ThingsTodo {
-    ThingsTodo(uuid: uuid, title: title, projectUUID: projectUUID)
+private func todo(uuid: String = "U1", title: String = "Buy milk", projectUUID: String? = nil, startDate: String? = nil) -> ThingsTodo {
+    ThingsTodo(uuid: uuid, title: title, projectUUID: projectUUID, startDate: startDate)
 }
 
 private struct Kind: Equatable {
@@ -222,4 +222,26 @@ private func planTracked(_ t: ThingsTodo, contents: [String: ReminderContents]) 
     let t = todo()
 
     #expect(kinds(planTracked(t, contents: ["R1": asWritten(t)])) == [Kind(kind: .skip, uuid: "U1")])
+}
+
+// The planner tests' today is `testToday`, 2026-12-27.
+
+@Test func aTodoStartingTomorrowIsNotCreatedYet() {
+    let actions = plan(todos: [todo(startDate: "2026-12-28")], items: [:], markers: [:], live: [:], calendarForProject: [.inbox: cal])
+
+    #expect(actions == [])
+}
+
+@Test(arguments: ["2026-12-27", "2026-12-26", nil]) func aTodoStartingByTodayIsCreated(startDate: String?) {
+    let actions = plan(todos: [todo(startDate: startDate)], items: [:], markers: [:], live: [:], calendarForProject: [.inbox: cal])
+
+    #expect(kinds(actions) == [Kind(kind: .create, uuid: "U1")])
+}
+
+@Test func aMirroredTodoGivenAFutureDateIsNeverCompleted() {
+    let held = todo(startDate: "2026-12-28")
+    let actions = plan(
+        todos: [held], items: itemsFor(held), markers: [:], live: ["R1": cal], calendarForProject: [.inbox: cal], onDone: .complete)
+
+    #expect(!actions.contains { $0.kind == .complete })
 }
