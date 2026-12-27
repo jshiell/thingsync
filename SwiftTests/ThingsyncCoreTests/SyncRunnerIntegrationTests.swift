@@ -576,3 +576,19 @@ extension StateDirectoryEnvironmentTests {
         #expect(output.errLines.contains { $0.contains("Buy milk") })
     }
 }
+
+extension StateDirectoryEnvironmentTests {
+    @Test func onlyTheFirstFiveFailuresArePrinted() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let todos = (1...7).map { ThingsTodo(uuid: "U\($0)", title: "to-do \($0)") }
+        let store = InMemoryReminders()
+        store.failingWrites = Set(todos.map(\.title))
+        let output = FakeOutput()
+
+        _ = try await sync(store, output, todos: todos)
+
+        #expect(output.errLines.filter { $0.hasPrefix("Failed to") }.count == 5)
+        #expect(output.errLines.last == "and 2 more")
+    }
+}

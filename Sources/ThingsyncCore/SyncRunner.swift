@@ -80,6 +80,7 @@ public func errorReport(for error: Error) -> (message: String, code: Int32)? {
 }
 
 private let destructiveThreshold = 10
+private let printedFailureLimit = 5
 
 /// Refuse to clear reminders wholesale unless explicitly authorised. Only
 /// the closures are held back; the rest of the run goes ahead.
@@ -426,7 +427,7 @@ public final class SyncRunner {
 
         // Deferred, so they are printed even if a later state save stops the run.
         var failures: [String] = []
-        defer { failures.forEach(output.err) }
+        defer { report(failures) }
 
         let tally = try executeSyncActions(
             permittedActions, sink: sink, states: &states, stateKeyForUUID: stateKeyForUUID,
@@ -462,6 +463,14 @@ public final class SyncRunner {
             return 1
         }
         return failures.isEmpty ? 0 : 1
+    }
+
+    /// A few lines are enough: the same reminders fail again every run.
+    private func report(_ failures: [String]) {
+        failures.prefix(printedFailureLimit).forEach(output.err)
+        if failures.count > printedFailureLimit {
+            output.err("and \(failures.count - printedFailureLimit) more")
+        }
     }
 
     private func stopTracking(projectUUID: String, registry: inout Registry) throws {
