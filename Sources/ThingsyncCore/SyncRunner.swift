@@ -309,7 +309,6 @@ public final class SyncRunner {
         // Phase 2: list planning and execution.
         let existingCalendars = calendarManager.allCalendars()
         let scans = try await calendarManager.scan(calendarIDs: existingCalendars.map(\.id))
-        var calendarByID = Dictionary(uniqueKeysWithValues: existingCalendars.map { ($0.id, $0) })
         let calendarInfoList = calendarInfos(existingCalendars: existingCalendars, scans: scans, todoByUUID: things.todoByUUID)
 
         let regPath = registryPath()
@@ -323,74 +322,10 @@ public final class SyncRunner {
 
         let listActions = planLists(projects: projects, registry: registry, calendars: calendarInfoList)
 
-        var calendarForProject: [ProjectKey: String] = [:]
-        var executedListActions: [ListAction] = []
-
-        for action in listActions {
-            let executeThisOne = selectedProject == nil || action.projectUUID == selectedProject?.uuid
-            let key = ProjectKey.project(action.projectUUID)
-
-            switch action.kind {
-            case .createList:
-                if !executeThisOne {
-                    // Guarantees no reminder-planning step ever targets an
-                    // unselected project's (possibly not-yet-existing) list.
-                    calendarForProject[key] = "__pending__:\(action.projectUUID)"
-                } else if options.dryRun {
-                    calendarForProject[key] = "(new list) \(action.title)"
-                } else {
-                    let calendar = try calendarManager.create(title: action.title)
-                    calendarByID[calendar.id] = calendar
-                    calendarForProject[key] = calendar.id
-                    registry.projects[action.projectUUID] = RegistryEntry(calendarID: calendar.id, title: action.title)
-                    try save(registry, to: regPath)
-                }
-            case .renameList:
-                calendarForProject[key] = action.calendarID!
-                if executeThisOne, !options.dryRun {
-                    try calendarManager.rename(calendarID: action.calendarID!, to: action.title)
-                    registry.projects[action.projectUUID] = RegistryEntry(calendarID: action.calendarID, title: action.title)
-                    try save(registry, to: regPath)
-                }
-            case .adoptList:
-                calendarForProject[key] = action.calendarID!
-                if executeThisOne, !options.dryRun {
-                    if calendarByID[action.calendarID!]?.title != action.title {
-                        try calendarManager.rename(calendarID: action.calendarID!, to: action.title)
-                    }
-                    registry.projects[action.projectUUID] = RegistryEntry(calendarID: action.calendarID, title: action.title)
-                    try save(registry, to: regPath)
-                }
-            case .keep:
-                if action.reason == nil {
-                    calendarForProject[key] = action.calendarID!
-                }
-            case .deleteList, .forgetList:
-                break
-            }
-
-            if executeThisOne {
-                executedListActions.append(action)
-                // A list left as it is matters only when previewing, and a refused
-                // deletion gets its own line below. A real run reports a
-                // deletion or a forgetting once it has happened.
-                let isUnchanged = action.kind == .keep && action.reason == nil
-                let isRefusedDeletion = action.kind == .deleteList && !options.allowListDeletion
-                let isDoneLater = action.kind == .deleteList || action.kind == .forgetList
-                if !isRefusedDeletion, options.dryRun || !(isUnchanged || isDoneLater) {
-                    output.out(describeListAction(action))
-                }
-            }
-        }
-
-        if let fallbackCalendar = existingCalendars.first(where: { $0.title == fallbackListTitle }) {
-            calendarForProject[.inbox] = fallbackCalendar.id
-        } else if options.dryRun {
-            calendarForProject[.inbox] = "(new list) \(fallbackListTitle)"
-        } else {
-            let fallbackCalendar = try calendarManager.create(title: fallbackListTitle)
-            calendarForProject[.inbox] = fallbackCalendar.id
-        }
+        let changes = try changeLists(
+            listActions, options: options, selected: selectedProject, existing: existingCalendars, registry: &registry)
+        var calendarForProject = changes.calendarForProject
+        let executedListActions = changes.executed
 
         // A to-do's project may have no list this run: it closed with the
         // to-do still open, it has the Inbox list's title, or it appeared
@@ -513,6 +448,85 @@ public final class SyncRunner {
             return 1
         }
         return failures.isEmpty ? 0 : 1
+    }
+
+    /// Create, rename and adopt the lists the plan calls for, and make sure
+    /// there is an Inbox list. Deletions wait until the reminders have moved.
+    /// Returns each project's list, and the actions that apply to this run.
+    private func changeLists(
+        _ listActions: [ListAction], options: SyncOptions, selected: ThingsProject?, existing: [CalendarRef], registry: inout Registry
+    ) throws -> (calendarForProject: [ProjectKey: String], executed: [ListAction]) {
+        var calendarByID = Dictionary(uniqueKeysWithValues: existing.map { ($0.id, $0) })
+        var calendarForProject: [ProjectKey: String] = [:]
+        var executedListActions: [ListAction] = []
+
+        for action in listActions {
+            let executeThisOne = selected == nil || action.projectUUID == selected?.uuid
+            let key = ProjectKey.project(action.projectUUID)
+
+            switch action.kind {
+            case .createList:
+                if !executeThisOne {
+                    // Guarantees no reminder-planning step ever targets an
+                    // unselected project's (possibly not-yet-existing) list.
+                    calendarForProject[key] = "__pending__:\(action.projectUUID)"
+                } else if options.dryRun {
+                    calendarForProject[key] = "(new list) \(action.title)"
+                } else {
+                    let calendar = try calendarManager.create(title: action.title)
+                    calendarByID[calendar.id] = calendar
+                    calendarForProject[key] = calendar.id
+                    registry.projects[action.projectUUID] = RegistryEntry(calendarID: calendar.id, title: action.title)
+                    try save(registry, to: registryPath())
+                }
+            case .renameList:
+                calendarForProject[key] = action.calendarID!
+                if executeThisOne, !options.dryRun {
+                    try calendarManager.rename(calendarID: action.calendarID!, to: action.title)
+                    registry.projects[action.projectUUID] = RegistryEntry(calendarID: action.calendarID, title: action.title)
+                    try save(registry, to: registryPath())
+                }
+            case .adoptList:
+                calendarForProject[key] = action.calendarID!
+                if executeThisOne, !options.dryRun {
+                    if calendarByID[action.calendarID!]?.title != action.title {
+                        try calendarManager.rename(calendarID: action.calendarID!, to: action.title)
+                    }
+                    registry.projects[action.projectUUID] = RegistryEntry(calendarID: action.calendarID, title: action.title)
+                    try save(registry, to: registryPath())
+                }
+            case .keep:
+                if action.reason == nil {
+                    calendarForProject[key] = action.calendarID!
+                }
+            case .deleteList, .forgetList:
+                break
+            }
+
+            if executeThisOne {
+                executedListActions.append(action)
+                // A list left as it is matters only when previewing, and a refused
+                // deletion gets its own line below. A real run reports a
+                // deletion or a forgetting once it has happened.
+                let isUnchanged = action.kind == .keep && action.reason == nil
+                let isRefusedDeletion = action.kind == .deleteList && !options.allowListDeletion
+                let isDoneLater = action.kind == .deleteList || action.kind == .forgetList
+                if !isRefusedDeletion, options.dryRun || !(isUnchanged || isDoneLater) {
+                    output.out(describeListAction(action))
+                }
+            }
+        }
+
+        if let fallbackCalendar = existing.first(where: { $0.title == fallbackListTitle }) {
+            calendarForProject[.inbox] = fallbackCalendar.id
+        } else if options.dryRun {
+            calendarForProject[.inbox] = "(new list) \(fallbackListTitle)"
+        } else {
+            let fallbackCalendar = try calendarManager.create(title: fallbackListTitle)
+            calendarForProject[.inbox] = fallbackCalendar.id
+        }
+
+        return (calendarForProject, executedListActions)
     }
 
     private func time() -> String {
