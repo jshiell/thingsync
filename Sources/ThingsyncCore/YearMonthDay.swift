@@ -1,3 +1,5 @@
+import Foundation
+
 /// A calendar day with no time-of-day and no timezone.
 public struct YearMonthDay: Hashable, Sendable {
     public let year: Int
@@ -9,6 +11,14 @@ public struct YearMonthDay: Hashable, Sendable {
         self.year = year
         self.month = month
         self.day = day
+    }
+
+    /// The day `date` falls on in `timeZone`. Always Gregorian, like `timestamp`.
+    public init(_ date: Date, in timeZone: TimeZone) {
+        let parts = gregorianCalendar(in: timeZone).dateComponents([.year, .month, .day], from: date)
+        year = parts.year!
+        month = parts.month!
+        day = parts.day!
     }
 
     public init?(iso: String) {
