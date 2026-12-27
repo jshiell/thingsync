@@ -262,7 +262,11 @@ public final class EventKitRemindersStore: ReminderSinking {
         do {
             try store.save(reminder, commit: true)
         } catch {
-            throw RemindersError("could not save reminder '\(reminder.title ?? "")': \(error)")
+            let title = reminder.title ?? ""
+            // Without this the object keeps the unsaved edits for the rest of
+            // the run. It does nothing for a new reminder.
+            reminder.rollback()
+            throw RemindersError("could not save reminder '\(title)': \(error)")
         }
     }
 }
