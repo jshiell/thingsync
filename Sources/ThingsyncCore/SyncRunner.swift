@@ -328,9 +328,8 @@ public final class SyncRunner {
         let executedListActions = changes.executed
 
         // A to-do's project may have no list this run: it closed with the
-        // to-do still open, it has the Inbox list's title, or it appeared
-        // between the two Things reads (each its own transaction). Such a
-        // to-do goes to the Inbox list, and its state goes with it.
+        // to-do still open, or it has the Inbox list's title. Such a to-do
+        // goes to the Inbox list, and its state goes with it.
         var projectsUsingInbox: Set<String> = []
         for projectUUID in Set(todos.compactMap(\.projectUUID)) where calendarForProject[.project(projectUUID)] == nil {
             calendarForProject[.project(projectUUID)] = calendarForProject[.inbox]

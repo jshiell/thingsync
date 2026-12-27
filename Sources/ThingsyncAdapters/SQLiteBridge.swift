@@ -67,9 +67,8 @@ public final class SQLiteConnection {
     }
 }
 
-/// One prepared statement. Each query the adapter runs is its own implicit
-/// transaction, matching things.py exactly -- multi-query reads are not a
-/// single consistent snapshot.
+/// One prepared statement. Outside an explicit transaction it is its own
+/// implicit one.
 public final class SQLiteStatement {
     private let handle: OpaquePointer
 

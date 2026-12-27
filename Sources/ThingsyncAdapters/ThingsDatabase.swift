@@ -164,9 +164,8 @@ private let checklistItemsForTaskSQL = """
     ORDER BY CHECKLIST_ITEM."index"
     """
 
-/// One connection per instance, opened lazily; each query its own implicit
-/// transaction, matching things.py exactly -- multi-query reads are *not*
-/// a single consistent snapshot.
+/// One connection per instance. A query on its own is its own implicit
+/// transaction; wrap several in `inOneRead` to have them agree.
 /// `@unchecked Sendable`: a CLI has one thread of control, so this is never
 /// actually accessed concurrently -- only ever captured across the
 /// MainActor/nonisolated boundary between the executable's command and

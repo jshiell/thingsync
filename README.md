@@ -299,9 +299,8 @@ repeatedly without being refused. If yours is refused, the log will show it.
 - **Reminders-side edits are lost** on the next run, by design.
 - **Un-completing** a to-do in Things creates a fresh reminder; the previously
   completed one is left in place.
-- Reading while Things is being actively edited can mix snapshots — tags and
-  checklists are separate queries in separate transactions — which surfaces as a
-  spurious update. Harmless.
+- A run sees Things as it was at one moment. An edit made while it is reading is
+  picked up by the next run.
 - Things must have been launched at least once on this Mac.
 - **List identity recovery is weaker than reminder identity recovery** (see
   above): if a list's saved ID stops resolving and its title doesn't match

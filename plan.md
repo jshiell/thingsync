@@ -16,6 +16,7 @@ only for the reasoning that doesn't belong in either the code or the README.
 | Decision | Choice |
 |---|---|
 | Direction | One-way, Things → Reminders. Reminders is disposable output. |
+| Reading Things | One read-only transaction per run covers every query, unlike `things.py`, so a run sees Things as it was at one moment (`docs/plans/4-one-things-read.md`). |
 | Scope | All open (incomplete, non-trashed) to-dos. |
 | Trigger | CLI, run by hand or every five minutes by a launch agent — see `README.md` § "Running it in the background". The agent gets neither permission flag. |
 | Stack | Native Swift (Swift Package Manager, `.macOS(.v14)`); a direct SQLite reader (reverse-engineered from `things.py`'s own schema and queries, since Things' schema itself isn't documented anywhere else) to read, EventKit to write. Originally Python 3.14 via `uv`/`mise` with `things.py`/PyObjC; ported for distribution and to remove the main obstacle to a future background agent (see Context, and `README.md`'s Development section). |
