@@ -37,6 +37,15 @@ struct DoctorCommand: AsyncParsableCommand {
     }
 }
 
+/// Both reads in one transaction, so a run sees Things as it was at one moment.
+private func thingsSnapshot(of database: ThingsDatabase) -> ThingsSnapshot {
+    ThingsSnapshot {
+        try database.inOneRead {
+            (todos: try loadTodos(reader: database), projects: try loadProjects(reader: database))
+        }
+    }
+}
+
 struct SyncCommand: AsyncParsableCommand {
     static let configuration = CommandConfiguration(commandName: "sync", abstract: "mirror open Things to-dos into one Reminders list per project")
 
@@ -65,10 +74,11 @@ struct SyncCommand: AsyncParsableCommand {
 
         do {
             let database = try ThingsDatabase(path: thingsDatabasePath())
+            let things = thingsSnapshot(of: database)
             let code = try await runner.run(
                 options,
-                loadTodos: { @Sendable in try ThingsyncCore.loadTodos(reader: database) },
-                loadProjects: { @Sendable in try ThingsyncCore.loadProjects(reader: database) }
+                loadTodos: { @Sendable in try things.todos() },
+                loadProjects: { @Sendable in try things.projects() }
             )
             throw ExitCode(code)
         } catch let error as ExitCode {
@@ -98,9 +108,10 @@ struct RebuildStateCommand: AsyncParsableCommand {
 
         do {
             let database = try ThingsDatabase(path: thingsDatabasePath())
+            let things = thingsSnapshot(of: database)
             let code = try await runner.run(
-                loadTodos: { @Sendable in try ThingsyncCore.loadTodos(reader: database) },
-                loadProjects: { @Sendable in try ThingsyncCore.loadProjects(reader: database) }
+                loadTodos: { @Sendable in try things.todos() },
+                loadProjects: { @Sendable in try things.projects() }
             )
             throw ExitCode(code)
         } catch let error as ExitCode {

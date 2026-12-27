@@ -63,3 +63,10 @@ Stop the agent first (`launchctl bootout gui/$(id -u)/org.infernus.thingsync.syn
 They create and delete their own temporary lists, so the agent must be off.
 - **Steps:** as in step 3 above.
 - **Expected:** all pass, including putting back a 09:30 due time with an alarm and a repeat, reopening a ticked reminder, and completing a repeating one leaving nothing open.
+
+## Plan 4: one Things read (`docs/plans/4-one-things-read.md`)
+
+### 1. Both commands read the real Things database — open
+Unverified: no automated test covers how the commands use the single read. This shows it works on the real file, not that what it reads is consistent.
+- **Steps:** `launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync`, install with `./scripts/build-and-sign.sh`, run `thingsync sync` twice and `thingsync rebuild-state` once, then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.infernus.thingsync.sync.plist`.
+- **Expected:** no `Things error:`, and the second sync has nothing to do.
