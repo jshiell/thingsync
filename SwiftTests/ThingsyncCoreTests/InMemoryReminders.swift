@@ -7,9 +7,22 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
     struct Reminder: Equatable {
         var calendarID: String
         var title: String
-        /// The Things to-do it mirrors, or nil for a hand-made reminder.
-        var todoUUID: String?
+        var notes = ""
+        var url: String?
+        var dueDate: YearMonthDay?
+        var startDate: YearMonthDay?
         var isCompleted = false
+
+        /// The Things to-do its link names, or nil if it has no such link.
+        var todoUUID: String? { uuidFromMarker(url) }
+
+        mutating func write(_ payload: ReminderPayload) {
+            title = payload.title
+            notes = payload.notes
+            url = payload.url
+            dueDate = payload.dueDate
+            startDate = payload.startDate
+        }
     }
 
     private(set) var lists: [CalendarRef] = []
@@ -36,7 +49,7 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
     @discardableResult
     func addReminder(titled title: String, to calendarID: String, mirroring todoUUID: String? = nil) -> String {
         let id = makeID("R")
-        reminders[id] = Reminder(calendarID: calendarID, title: title, todoUUID: todoUUID)
+        reminders[id] = Reminder(calendarID: calendarID, title: title, url: todoUUID.map(markerURL))
         return id
     }
 
@@ -99,18 +112,20 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
         try failIfAsked(payload.title)
         _ = try indexOfList(calendarID)
         createdReminders += 1
-        return addReminder(titled: payload.title, to: calendarID, mirroring: uuidFromMarker(payload.url))
+        let id = addReminder(titled: payload.title, to: calendarID)
+        reminders[id]?.write(payload)
+        return id
     }
 
     func update(identifier: String, payload: ReminderPayload) throws {
-        try change(identifier) { $0.title = payload.title }
+        try change(identifier) { $0.write(payload) }
     }
 
     func move(identifier: String, calendarID: String, payload: ReminderPayload) throws {
         _ = try indexOfList(calendarID)
         try change(identifier) {
             $0.calendarID = calendarID
-            $0.title = payload.title
+            $0.write(payload)
         }
     }
 
