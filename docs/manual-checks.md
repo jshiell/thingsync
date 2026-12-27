@@ -26,3 +26,18 @@ Unverified: that a run ends promptly while a Reminders call is still stuck.
 - **Evidence:** the user's dry run of the new version planned 4 new lists. `/tmp/thingsync.log` then showed 8 agent runs, each ending `215 skip (215 unchanged)`, with no `create` lines or errors, so a sync outside the agent had already made those lists. `launchctl print` showed `runs = 8`, `last exit code = 0`, and `sync` as the only argument. The installed binary has the new flags and no `--yes`.
 - **Steps:** follow README § "Running it in the background": install the binary and plist together, dry run, sync by hand, then enable and load the agent. Wait five minutes.
 - **Expected:** `/tmp/thingsync.log` ends with a clean run, and `launchctl print gui/$(id -u)/org.infernus.thingsync.sync` shows `last exit code = 0`.
+
+## Plan 2: trustworthy background runs (`docs/plans/2-trustworthy-background-runs.md`)
+
+### 1. The agent writes timed lines to the new log — open
+- **Steps:** install the new binary and plist together (`./scripts/build-and-sign.sh`, then copy the plist to `~/Library/LaunchAgents/`), run `launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync` and bootstrap it again. Wait five minutes, then delete `/tmp/thingsync.log`.
+- **Expected:** `~/Library/Logs/thingsync.log` has two timed summary lines, one from loading and one five minutes later, with no `keep` lines.
+
+### 2. `doctor` without Full Disk Access says so — open
+- **Steps:** run `thingsync doctor` from a terminal that does not have Full Disk Access.
+- **Expected:** the Things database line names Full Disk Access, not "launch Things once". macOS might show a permission prompt instead of failing; record which.
+
+### 3. A failed save is undone in memory — open
+Unverified: no automated test covers the `rollback()` after a failed EventKit save.
+- **Steps:** none that reliably make EventKit refuse a save. If a log shows `Failed to update`, `move` or `complete`, check the next run's lines for that to-do.
+- **Expected:** the next run retries it and leaves the reminder matching Things.

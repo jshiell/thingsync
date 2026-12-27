@@ -68,7 +68,8 @@ thingsync doctor
 
 `doctor` reports each grant, names the responsible host process alongside it, and
 proves the database is readable by actually opening it. It exits non-zero if
-anything is wrong. The host process matters because the failure states are
+anything is wrong. Run from a terminal, it checks the terminal's access, not the
+launch agent's: for the agent, read its log. The host process matters because the failure states are
 ambiguous without it — `notDetermined` means either "nothing has asked yet" *or*
 "this host cannot ask"; `denied` means either "you said no" *or* "the grant is on
 a different app".
@@ -212,8 +213,17 @@ mirrored again into a brand new list.
 ## Running it in the background
 
 `org.infernus.thingsync.sync.plist` is a launch agent that runs `sync` at login
-and every five minutes, logging to `/tmp/thingsync.log`. The path to the binary
-in it is specific to one machine, so edit that first.
+and every five minutes, logging to `/Users/jsh/Library/Logs/thingsync.log`. The
+paths to the binary and the log are specific to one machine, so edit them first.
+
+Each run ends with one timed line, such as
+`2026-12-27 10:14  nothing to do (215 unchanged)`, and error lines are timed too.
+The log is not rotated; an unchanged run adds about 50 bytes, or roughly 5 MB a
+year.
+
+A reminder that can't be written is reported and tried again next run; the rest
+of the run goes ahead, deletes no lists and exits 1. Only the first 5 failures
+are printed.
 
 The agent passes neither permission flag, so it never deletes a list and never
 closes more than 10 reminders in one run. When it holds something back, only

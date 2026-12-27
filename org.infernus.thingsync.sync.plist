@@ -11,7 +11,7 @@
         <string>sync</string>
     </array>
 
-    <!-- Run once at login, then exit.  launchd will not restart it. -->
+    <!-- Run at login and every five minutes.  Each run exits, and launchd does not restart it. -->
     <key>RunAtLoad</key>
     <true/>
     <key>KeepAlive</key>
@@ -24,8 +24,8 @@
     <string>Aqua</string>
 
     <key>StandardOutPath</key>
-    <string>/tmp/thingsync.log</string>
+    <string>/Users/jsh/Library/Logs/thingsync.log</string>
     <key>StandardErrorPath</key>
-    <string>/tmp/thingsync.log</string>
+    <string>/Users/jsh/Library/Logs/thingsync.log</string>
 </dict>
 </plist>
