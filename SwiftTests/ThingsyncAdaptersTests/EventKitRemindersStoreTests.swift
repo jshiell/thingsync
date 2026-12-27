@@ -34,3 +34,11 @@ import ThingsyncCore
 
     #expect(try requireFetched(nothing) == [])
 }
+
+@Test func datesAreAlwaysGregorian() {
+    // EventKit raises an exception for any other calendar. This cannot fail on
+    // a Gregorian Mac.
+    let components = dateComponents(for: YearMonthDay(iso: "2026-08-25"))
+
+    #expect(components?.calendar?.identifier == .gregorian)
+}

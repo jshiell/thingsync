@@ -15,7 +15,8 @@ func dateComponents(for date: YearMonthDay?) -> DateComponents? {
     components.year = date.year
     components.month = date.month
     components.day = date.day
-    components.calendar = Calendar.current
+    // EventKit raises an exception for any other calendar.
+    components.calendar = Calendar(identifier: .gregorian)
     return components
 }
 
