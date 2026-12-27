@@ -39,3 +39,4 @@
 None found: no test pins `keep` lines, `skip`, `unchanged` or the raw errors.
 
 ## Deviations
+- Cycle 5 (82ea2c9): the summary also counts failures (`1 create, 1 failed`), so a run where every write failed doesn't say "nothing to do". Not in the plan.
