@@ -22,6 +22,7 @@ Unverified: that a run ends promptly while a Reminders call is still stuck.
 - **Steps:** run `thingsync sync` from a terminal app that has Full Disk Access but has never been asked for Reminders access (without Full Disk Access it fails on the Things database before the prompt), and leave the permission prompt unanswered for two minutes.
 - **Expected:** it reports `timed out waiting for the Reminders permission prompt`, returns to the shell, and a second `thingsync sync` is not told another run holds the lock.
 
-### 4. Rollout — open
+### 4. Rollout — verified 2026-12-27
+- **Evidence:** the user's dry run of the new version planned 4 new lists. `/tmp/thingsync.log` then showed 8 agent runs, each ending `215 skip (215 unchanged)`, with no `create` lines or errors, so a sync outside the agent had already made those lists. `launchctl print` showed `runs = 8`, `last exit code = 0`, and `sync` as the only argument. The installed binary has the new flags and no `--yes`.
 - **Steps:** follow README § "Running it in the background": install the binary and plist together, dry run, sync by hand, then enable and load the agent. Wait five minutes.
 - **Expected:** `/tmp/thingsync.log` ends with a clean run, and `launchctl print gui/$(id -u)/org.infernus.thingsync.sync` shows `last exit code = 0`.
