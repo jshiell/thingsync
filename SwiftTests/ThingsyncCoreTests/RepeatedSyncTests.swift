@@ -233,3 +233,82 @@ extension StateDirectoryEnvironmentTests {
         #expect(try load(from: registryPath(root: dir)).projects.keys.sorted() == ["BETA"])
     }
 }
+
+private let migrating = [todo("U1", in: "ALPHA"), todo("U2", in: "BETA")]
+
+/// Two to-dos synced, then put back as the version before stamping left them.
+private func storeFromBeforeStamping(root: URL) async throws -> InMemoryReminders {
+    let store = InMemoryReminders()
+    try await sync(store, todos: migrating, projects: [alpha, beta])
+    store.removeStamps()
+    for project in ["ALPHA", "BETA"] {
+        let path = projectStatePath(project, root: root)
+        var state = try load(from: path, targetList: project, projectUUID: project)
+        state.items = state.items.mapValues { StateEntry(reminderID: $0.reminderID, hash: "before-stamping") }
+        try save(state, to: path)
+    }
+    return store
+}
+
+private func links(_ store: InMemoryReminders) -> [String] {
+    store.reminders.values.compactMap(\.url).sorted()
+}
+
+extension StateDirectoryEnvironmentTests {
+    @Test func oneSyncStampsEveryLinkAndCreatesNothing() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = try await storeFromBeforeStamping(root: dir)
+
+        try await sync(store, todos: migrating, projects: [alpha, beta])
+
+        #expect(links(store) == [markerURL("U1"), markerURL("U2")])
+        #expect(store.createdReminders == 2)
+        let changes = store.changedReminders
+
+        try await sync(store, todos: migrating, projects: [alpha, beta])
+
+        #expect(store.changedReminders == changes)
+    }
+
+    @Test func aStampingSyncThatFailsPartwayIsFinishedByTheNext() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = try await storeFromBeforeStamping(root: dir)
+        store.failingWrites = [try #require(store.reminders.first { $0.value.todoUUID == "U1" }).key]
+
+        let code = try await sync(store, todos: migrating, projects: [alpha, beta])
+        store.failingWrites = []
+        try await sync(store, todos: migrating, projects: [alpha, beta])
+
+        #expect(code == 1)
+        #expect(links(store) == [markerURL("U1"), markerURL("U2")])
+        #expect(store.createdReminders == 2)
+    }
+
+    @Test func stampingOneProjectFirstLeavesTheRestForLater() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = try await storeFromBeforeStamping(root: dir)
+
+        try await sync(store, SyncOptions(project: "Alpha"), todos: migrating, projects: [alpha, beta])
+        try await sync(store, todos: migrating, projects: [alpha, beta])
+
+        #expect(links(store) == [markerURL("U1"), markerURL("U2")])
+        #expect(store.createdReminders == 2)
+    }
+
+    @Test func aHandMadeReminderWithALinkIsLeftAloneAndItsTodoGetsItsOwn() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = InMemoryReminders(lists: [CalendarRef(id: "MINE", title: "Personal")])
+        let mine = store.addReminder(titled: "my note", to: "MINE", mirroring: "U1")
+        store.removeStamps()
+        let before = store.reminders[mine]
+
+        try await sync(store, todos: [todo("U1", in: "ALPHA")], projects: [alpha])
+
+        #expect(store.reminders[mine] == before)
+        #expect(store.openReminders(inListTitled: "Alpha") == ["to-do U1"])
+    }
+}

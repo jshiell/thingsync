@@ -28,12 +28,20 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
     private(set) var lists: [CalendarRef] = []
     private(set) var reminders: [String: Reminder] = [:]
     private(set) var createdReminders = 0
+    private(set) var changedReminders = 0
     private var nextID = 0
     /// Titles of new reminders, and IDs of existing ones, whose writes fail.
     var failingWrites: Set<String> = []
 
     init(lists: [CalendarRef] = []) {
         self.lists = lists
+    }
+
+    /// Leave every link as the version before stamping wrote it.
+    func removeStamps() {
+        for (id, reminder) in reminders {
+            reminders[id]?.url = reminder.todoUUID.map { "things:///show?id=\($0)" }
+        }
     }
 
     func listID(titled title: String) -> String? {
@@ -83,16 +91,20 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
             let contents = reminders.filter { $0.value.calendarID == id }
             var marked: [String: String] = [:]
             var plainLinks: Set<String> = []
-            for (reminderID, reminder) in contents where !reminder.isCompleted {
-                if let uuid = reminder.todoUUID {
-                    marked[uuid] = reminderID
-                    if !isStampedLink(reminder.url) { plainLinks.insert(uuid) }
+            var hasForeignReminder = false
+            for (reminderID, reminder) in contents {
+                switch reminderOwner(link: reminder.url, isCompleted: reminder.isCompleted) {
+                case .thingsync(let uuid):
+                    if !reminder.isCompleted { marked[uuid] = reminderID }
+                case .someoneElse(let plainLink):
+                    if let plainLink { plainLinks.insert(plainLink) }
+                    hasForeignReminder = true
                 }
             }
             return CalendarScan(
                 calendarID: id, title: lists.first { $0.id == id }?.title ?? "", marked: marked,
                 plainLinks: plainLinks,
-                hasForeignReminder: contents.values.contains { $0.todoUUID == nil }
+                hasForeignReminder: hasForeignReminder
             )
         }
     }
@@ -155,6 +167,7 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
             throw RemindersError("no reminder with identifier \(identifier)")
         }
         body(&reminder)
+        changedReminders += 1
         reminders[identifier] = reminder
     }
 }

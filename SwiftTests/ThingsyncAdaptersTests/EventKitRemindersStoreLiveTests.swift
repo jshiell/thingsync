@@ -152,4 +152,6 @@ func theScanReportsAPlainLink() async throws {
 
     let scan = try await live.manager.scan(calendarIDs: [live.calendar.id])[0]
     #expect(scan.plainLinks == ["PLAIN-UUID"])
+    #expect(scan.marked.keys.sorted() == ["STAMPED-UUID"])
+    #expect(scan.hasForeignReminder)
 }

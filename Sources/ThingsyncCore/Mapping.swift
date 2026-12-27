@@ -12,7 +12,7 @@ public let fallbackListTitle = "Things — Inbox"
 /// The durable, in-band identity marker written onto every mirrored
 /// reminder. Doubles as a working deep link back into Things.
 public func markerURL(_ uuid: String) -> String {
-    "things:///show?id=\(uuid)"
+    "things:///show?id=\(uuid)&via=thingsync"
 }
 
 /// Whether thingsync stamped `url` as one it wrote.

@@ -114,18 +114,17 @@ public final class EventKitCalendarManager: CalendarManaging {
 
         for reminder in incomplete {
             let calendarID = reminder.calendar.calendarIdentifier
-            if let uuid = uuidFromMarker(reminder.url?.absoluteString) {
+            switch reminderOwner(link: reminder.url?.absoluteString, isCompleted: false) {
+            case .thingsync(let uuid):
                 marked[calendarID, default: [:]][uuid] = reminder.calendarItemIdentifier
-                if !isStampedLink(reminder.url?.absoluteString) {
-                    plain[calendarID, default: []].insert(uuid)
-                }
-            } else {
+            case .someoneElse(let plainLink):
+                if let plainLink { plain[calendarID, default: []].insert(plainLink) }
                 foreign.insert(calendarID)
             }
         }
         for reminder in completed {
             let calendarID = reminder.calendar.calendarIdentifier
-            if uuidFromMarker(reminder.url?.absoluteString) == nil {
+            if case .someoneElse = reminderOwner(link: reminder.url?.absoluteString, isCompleted: true) {
                 foreign.insert(calendarID)
             }
         }

@@ -2,7 +2,7 @@ import Testing
 @testable import ThingsyncCore
 
 @Test func markerURLIsAThingsDeepLink() {
-    #expect(markerURL("ABC-123") == "things:///show?id=ABC-123")
+    #expect(markerURL("ABC-123") == "things:///show?id=ABC-123&via=thingsync")
 }
 
 @Test func uuidIsRecoveredFromAMarkerURL() {
@@ -22,7 +22,7 @@ import Testing
     let payload = toPayload(ThingsTodo(uuid: "U1", title: "Buy milk"))
 
     #expect(payload.title == "Buy milk")
-    #expect(payload.url == "things:///show?id=U1")
+    #expect(payload.url == "things:///show?id=U1&via=thingsync")
     #expect(payload.notes == "")
     #expect(payload.dueDate == nil)
     #expect(payload.startDate == nil)
@@ -97,4 +97,22 @@ import Testing
 
 @Test func thingsDateDecodesZeroToNil() {
     #expect(ThingsDate.decode(0) == nil)
+}
+
+@Test func anOpenReminderWithAStampedLinkIsThingsyncs() {
+    #expect(reminderOwner(link: markerURL("U1"), isCompleted: false) == .thingsync(uuid: "U1"))
+}
+
+@Test func anOpenReminderWithAPlainLinkIsHandMade() {
+    #expect(reminderOwner(link: "things:///show?id=U1", isCompleted: false) == .someoneElse(plainLink: "U1"))
+    #expect(reminderOwner(link: nil, isCompleted: false) == .someoneElse(plainLink: nil))
+}
+
+@Test(arguments: ["things:///show?id=U1", "things:///show?id=U1&via=thingsync"])
+func aCompletedReminderWithEitherLinkIsThingsyncs(link: String) {
+    #expect(reminderOwner(link: link, isCompleted: true) == .thingsync(uuid: "U1"))
+}
+
+@Test func aCompletedReminderWithNoThingsLinkIsHandMade() {
+    #expect(reminderOwner(link: "https://example.com/", isCompleted: true) == .someoneElse(plainLink: nil))
 }
