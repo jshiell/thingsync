@@ -207,6 +207,53 @@ private func mergedItems(_ states: [String?: State], stateKeyForUUID: [String: S
     return items
 }
 
+/// What one run read from Things.
+private struct ThingsRead {
+    let todos: [ThingsTodo]
+    let projects: [ThingsProject]
+    let todoByUUID: [String: ThingsTodo]
+    let projectByUUID: [String: ThingsProject]
+
+    init(loadTodos: () throws -> [ThingsTodo], loadProjects: () throws -> [ThingsProject]) throws {
+        todos = try loadTodos()
+        projects = try loadProjects()
+        todoByUUID = Dictionary(uniqueKeysWithValues: todos.map { ($0.uuid, $0) })
+        projectByUUID = Dictionary(uniqueKeysWithValues: projects.map { ($0.uuid, $0) })
+    }
+}
+
+/// Every state file a run may touch, and which one records each to-do.
+private struct LoadedStates {
+    var states: [String?: State] = [:]
+    var stateKeyForUUID: [String: String?] = [:]
+
+    init(things: ThingsRead, registry: Registry) throws {
+        let openProjectUUIDs = Set(things.projects.filter { $0.status == "incomplete" }.map(\.uuid))
+        let projectUUIDsToLoad = openProjectUUIDs.union(registry.projects.keys).sorted()
+
+        for uuid in projectUUIDsToLoad {
+            let entry = registry.projects[uuid]
+            let project = things.projectByUUID[uuid]
+            let title = project.map(listTitle(for:)) ?? entry?.title ?? uuid
+            let state = try load(from: projectStatePath(uuid), targetList: title, projectUUID: uuid)
+            states[uuid] = state
+            for todoUUID in state.items.keys {
+                stateKeyForUUID[todoUUID] = uuid
+            }
+        }
+
+        let inboxState = try load(from: inboxStatePath(), targetList: fallbackListTitle, projectUUID: nil)
+        states[nil] = inboxState
+        for todoUUID in inboxState.items.keys {
+            // `stateKeyForUUID[todoUUID] = nil` would remove the key rather
+            // than record "this uuid's project is nil" -- the same
+            // double-optional dictionary trap `ProjectKey` exists to avoid
+            // elsewhere. `updateValue` is the form that actually stores nil.
+            stateKeyForUUID.updateValue(nil, forKey: todoUUID)
+        }
+    }
+}
+
 /// Orchestrates one `sync` run: legacy-state guard, project selection,
 /// list planning/execution, reminder planning/execution, and the tally
 /// summary -- matching cli.py's sync_command phase order exactly.
@@ -243,10 +290,8 @@ public final class SyncRunner {
         let lock = options.dryRun ? nil : try RunLock()
         defer { lock?.release() }
 
-        let todos = try loadTodos()
-        let projects = try loadProjects()
-        let todoByUUID = Dictionary(uniqueKeysWithValues: todos.map { ($0.uuid, $0) })
-        let projectByUUID = Dictionary(uniqueKeysWithValues: projects.map { ($0.uuid, $0) })
+        let things = try ThingsRead(loadTodos: loadTodos, loadProjects: loadProjects)
+        let (todos, projects) = (things.todos, things.projects)
 
         var selectedProject: ThingsProject?
         if let projectName = options.project {
@@ -265,39 +310,16 @@ public final class SyncRunner {
         let existingCalendars = calendarManager.allCalendars()
         let scans = try await calendarManager.scan(calendarIDs: existingCalendars.map(\.id))
         var calendarByID = Dictionary(uniqueKeysWithValues: existingCalendars.map { ($0.id, $0) })
-        let calendarInfoList = calendarInfos(existingCalendars: existingCalendars, scans: scans, todoByUUID: todoByUUID)
+        let calendarInfoList = calendarInfos(existingCalendars: existingCalendars, scans: scans, todoByUUID: things.todoByUUID)
 
         let regPath = registryPath()
         var registry = try load(from: regPath)
 
         // Loaded before any list changes, so a corrupt file leaves the lists
         // as they were.
-        let openProjectUUIDs = Set(projects.filter { $0.status == "incomplete" }.map(\.uuid))
-        let projectUUIDsToLoad = openProjectUUIDs.union(registry.projects.keys).sorted()
-
-        var states: [String?: State] = [:]
-        var stateKeyForUUID: [String: String?] = [:]
-
-        for uuid in projectUUIDsToLoad {
-            let entry = registry.projects[uuid]
-            let project = projectByUUID[uuid]
-            let title = project.map(listTitle(for:)) ?? entry?.title ?? uuid
-            let state = try load(from: projectStatePath(uuid), targetList: title, projectUUID: uuid)
-            states[uuid] = state
-            for todoUUID in state.items.keys {
-                stateKeyForUUID[todoUUID] = uuid
-            }
-        }
-
-        let inboxState = try load(from: inboxStatePath(), targetList: fallbackListTitle, projectUUID: nil)
-        states[nil] = inboxState
-        for todoUUID in inboxState.items.keys {
-            // `stateKeyForUUID[todoUUID] = nil` would remove the key rather
-            // than record "this uuid's project is nil" -- the same
-            // double-optional dictionary trap `ProjectKey` exists to avoid
-            // elsewhere. `updateValue` is the form that actually stores nil.
-            stateKeyForUUID.updateValue(nil, forKey: todoUUID)
-        }
+        let loaded = try LoadedStates(things: things, registry: registry)
+        var states = loaded.states
+        var stateKeyForUUID = loaded.stateKeyForUUID
 
         let listActions = planLists(projects: projects, registry: registry, calendars: calendarInfoList)
 
