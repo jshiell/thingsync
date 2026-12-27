@@ -270,6 +270,35 @@ public final class SyncRunner {
         let regPath = registryPath()
         var registry = try load(from: regPath)
 
+        // Loaded before any list changes, so a corrupt file leaves the lists
+        // as they were.
+        let openProjectUUIDs = Set(projects.filter { $0.status == "incomplete" }.map(\.uuid))
+        let projectUUIDsToLoad = openProjectUUIDs.union(registry.projects.keys).sorted()
+
+        var states: [String?: State] = [:]
+        var stateKeyForUUID: [String: String?] = [:]
+
+        for uuid in projectUUIDsToLoad {
+            let entry = registry.projects[uuid]
+            let project = projectByUUID[uuid]
+            let title = project.map(listTitle(for:)) ?? entry?.title ?? uuid
+            let state = try load(from: projectStatePath(uuid), targetList: title, projectUUID: uuid)
+            states[uuid] = state
+            for todoUUID in state.items.keys {
+                stateKeyForUUID[todoUUID] = uuid
+            }
+        }
+
+        let inboxState = try load(from: inboxStatePath(), targetList: fallbackListTitle, projectUUID: nil)
+        states[nil] = inboxState
+        for todoUUID in inboxState.items.keys {
+            // `stateKeyForUUID[todoUUID] = nil` would remove the key rather
+            // than record "this uuid's project is nil" -- the same
+            // double-optional dictionary trap `ProjectKey` exists to avoid
+            // elsewhere. `updateValue` is the form that actually stores nil.
+            stateKeyForUUID.updateValue(nil, forKey: todoUUID)
+        }
+
         let listActions = planLists(projects: projects, registry: registry, calendars: calendarInfoList)
 
         var calendarForProject: [ProjectKey: String] = [:]
@@ -351,34 +380,7 @@ public final class SyncRunner {
             projectsUsingInbox.insert(projectUUID)
         }
 
-        // Phase 3: state loading and reminder planning.
-        let openProjectUUIDs = Set(projects.filter { $0.status == "incomplete" }.map(\.uuid))
-        let projectUUIDsToLoad = openProjectUUIDs.union(registry.projects.keys).sorted()
-
-        var states: [String?: State] = [:]
-        var stateKeyForUUID: [String: String?] = [:]
-
-        for uuid in projectUUIDsToLoad {
-            let entry = registry.projects[uuid]
-            let project = projectByUUID[uuid]
-            let title = project.map(listTitle(for:)) ?? entry?.title ?? uuid
-            let state = try load(from: projectStatePath(uuid), targetList: title, projectUUID: uuid)
-            states[uuid] = state
-            for todoUUID in state.items.keys {
-                stateKeyForUUID[todoUUID] = uuid
-            }
-        }
-
-        let inboxState = try load(from: inboxStatePath(), targetList: fallbackListTitle, projectUUID: nil)
-        states[nil] = inboxState
-        for todoUUID in inboxState.items.keys {
-            // `stateKeyForUUID[todoUUID] = nil` would remove the key rather
-            // than record "this uuid's project is nil" -- the same
-            // double-optional dictionary trap `ProjectKey` exists to avoid
-            // elsewhere. `updateValue` is the form that actually stores nil.
-            stateKeyForUUID.updateValue(nil, forKey: todoUUID)
-        }
-
+        // Phase 3: reminder planning.
         for todo in todos {
             let ownKey = todo.projectUUID.flatMap { projectsUsingInbox.contains($0) ? nil : $0 }
             stateKeyForUUID.updateValue(ownKey, forKey: todo.uuid)

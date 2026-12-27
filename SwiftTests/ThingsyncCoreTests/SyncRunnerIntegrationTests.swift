@@ -702,3 +702,33 @@ extension StateDirectoryEnvironmentTests {
         #expect(output.outLines.contains { $0.contains("forget_list") } == !aReminderFails)
     }
 }
+
+extension StateDirectoryEnvironmentTests {
+    @Test(arguments: ["projects/P1.json", "inbox.json"])
+    func aCorruptStateFileStopsTheRunBeforeAnyListChanges(file: String) async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        try save(Registry(projects: ["P1": RegistryEntry(calendarID: "CAL-P1", title: "Old name")]), to: registryPath(root: dir))
+        try FileManager.default.createDirectory(at: dir.appendingPathComponent("projects"), withIntermediateDirectories: true)
+        try Data("{".utf8).write(to: dir.appendingPathComponent(file))
+        // P1's list needs a rename, P2 has no list, and there is no Inbox list.
+        let manager = FakeCalendarManager(calendars: [CalendarRef(id: "CAL-P1", title: "Old name")])
+        let runner = SyncRunner(sink: FakeSyncSink(), calendarManager: manager, output: FakeOutput())
+
+        await #expect(throws: StateError.self) {
+            _ = try await runner.run(
+                SyncOptions(),
+                loadTodos: { [] },
+                loadProjects: {
+                    [
+                        ThingsProject(uuid: "P1", title: "Website", status: "incomplete"),
+                        ThingsProject(uuid: "P2", title: "Travel", status: "incomplete"),
+                    ]
+                }
+            )
+        }
+
+        #expect(manager.created == [])
+        #expect(manager.renamed.isEmpty)
+    }
+}
