@@ -4,6 +4,9 @@ import Testing
 import ThingsyncCore
 @testable import ThingsyncAdapters
 
+/// Shared by every test: EventKit refuses new stores once a process has too many.
+@MainActor private let sharedStore = EKEventStore()
+
 /// A throwaway list, and the sink/manager pair to work on it, removed
 /// again afterwards.
 @MainActor
@@ -14,7 +17,7 @@ private struct LiveCalendar {
     let calendar: CalendarRef
 
     static func make(title: String = "thingsync-test") async throws -> LiveCalendar {
-        let store = EKEventStore()
+        let store = sharedStore
         let sink = EventKitRemindersStore(store: store)
         try await sink.requestAccess()
         let manager = EventKitCalendarManager(store: store)
@@ -131,10 +134,9 @@ func creatingAListDoesNotRequireScanningItFirst() async throws {
     // --dry-run must never create a list as a side effect of looking at
     // it; this just proves creation and a fresh scan compose without
     // surprises.
-    let store = EKEventStore()
-    let sink = EventKitRemindersStore(store: store)
+    let sink = EventKitRemindersStore(store: sharedStore)
     try await sink.requestAccess()
-    let manager = EventKitCalendarManager(store: store)
+    let manager = EventKitCalendarManager(store: sharedStore)
 
     let titlesBefore = manager.allCalendars().map(\.title)
     #expect(!titlesBefore.contains("thingsync-absent-list"))
