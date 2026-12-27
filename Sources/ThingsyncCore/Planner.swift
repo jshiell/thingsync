@@ -173,6 +173,11 @@ public func plan(
         }
     }
 
+    // A stamped reminder for a finished to-do that the state has lost track of.
+    for (uuid, location) in markers.sorted(by: { $0.key < $1.key }) where !openUUIDs.contains(uuid) && items[uuid] == nil {
+        actions.append(SyncAction(kind: closing, uuid: uuid, reminderID: location.reminderID, calendarID: location.calendarID))
+    }
+
     return actions
 }
 

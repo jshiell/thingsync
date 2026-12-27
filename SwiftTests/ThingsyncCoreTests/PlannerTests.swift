@@ -103,13 +103,13 @@ private func itemsFor(_ t: ThingsTodo, reminderID: String = "R1", stale: Bool = 
     #expect(actions[0].reminderID == nil)
 }
 
-@Test func anOrphanedMarkerWithNoStateEntryAndNoOpenTodoProducesNoAction() {
+@Test func aStampedLeftoverWithNoStateEntryIsClosedWhereItIs() {
     let actions = plan(
-        todos: [ThingsTodo](), items: [:], markers: ["HAND-MADE": ReminderLocation(calendarID: cal, reminderID: "R9")],
+        todos: [ThingsTodo](), items: [:], markers: ["GONE": ReminderLocation(calendarID: cal, reminderID: "R9")],
         live: ["R9": cal], calendarForProject: [.inbox: cal]
     )
 
-    #expect(actions == [])
+    #expect(actions == [SyncAction(kind: .complete, uuid: "GONE", reminderID: "R9", calendarID: cal)])
 }
 
 @Test func remindersThingsyncCannotProveAreItsOwnAreNeverTouched() {

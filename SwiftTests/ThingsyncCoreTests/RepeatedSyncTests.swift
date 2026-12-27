@@ -339,3 +339,49 @@ extension StateDirectoryEnvironmentTests {
         #expect(store.changedReminders == changes)
     }
 }
+
+/// Synced, then the state is lost.
+private func storeWithoutState(_ todos: [ThingsTodo], root: URL) async throws -> InMemoryReminders {
+    let store = InMemoryReminders()
+    try await sync(store, todos: todos, projects: [alpha, beta])
+    for path in [projectStatePath("ALPHA", root: root), projectStatePath("BETA", root: root), inboxStatePath(root: root)] {
+        try? FileManager.default.removeItem(at: path)
+    }
+    return store
+}
+
+extension StateDirectoryEnvironmentTests {
+    @Test(arguments: [OnDone.complete, .delete]) func aFinishedTodoIsClosedEvenIfItsStateWasLost(onDone: OnDone) async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = try await storeWithoutState([todo("U1", in: "ALPHA")], root: dir)
+
+        let code = try await sync(store, SyncOptions(onDone: onDone), todos: [], projects: [alpha, beta])
+
+        #expect(code == 0)
+        #expect(store.openReminders(inListTitled: "Alpha") == [])
+        #expect(store.reminders.count == (onDone == .delete ? 0 : 1))
+    }
+
+    @Test func leftoversCountTowardsTheBulkLimit() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = try await storeWithoutState((1...11).map { todo("U\($0)", in: "ALPHA") }, root: dir)
+
+        let code = try await sync(store, todos: [], projects: [alpha, beta])
+
+        #expect(code == 1)
+        #expect(store.openReminders(inListTitled: "Alpha").count == 11)
+    }
+
+    @Test func restrictingToAProjectLeavesOtherListsLeftovers() async throws {
+        let dir = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let store = try await storeWithoutState([todo("U1", in: "ALPHA"), todo("U2", in: "BETA")], root: dir)
+
+        try await sync(store, SyncOptions(project: "Alpha"), todos: [], projects: [alpha, beta])
+
+        #expect(store.openReminders(inListTitled: "Alpha") == [])
+        #expect(store.openReminders(inListTitled: "Beta") == ["to-do U2"])
+    }
+}

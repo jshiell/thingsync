@@ -98,7 +98,7 @@ extension StateDirectoryEnvironmentTests {
         #expect(code == 0)
         let recovered = try load(from: projectStatePath("P1", root: dir), targetList: "Website", projectUUID: "P1")
         #expect(recovered.items == ["U1": StateEntry(reminderID: "R1", hash: "")])
-        #expect(output.outLines.contains { $0.contains("GONE") })
+        #expect(output.outLines.contains { $0.contains("GONE") && $0.contains("the next sync closes") })
     }
 
     @Test func anEmptyUnattributableListIsReportedNotSilentlyDropped() async throws {

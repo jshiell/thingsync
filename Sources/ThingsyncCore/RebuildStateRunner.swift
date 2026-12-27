@@ -106,7 +106,7 @@ public final class RebuildStateRunner {
             let orphans = scan.marked.keys.filter { todoByUUID[$0] == nil }.sorted()
             if orphans.isEmpty { continue }
             output.out(
-                "     orphan  \(pythonRepr(scan.title)) has marker(s) for to-do(s) no longer in Things: \(orphans.joined(separator: ", ")) (left as-is)"
+                "     orphan  \(pythonRepr(scan.title)) has marker(s) for to-do(s) no longer in Things: \(orphans.joined(separator: ", ")) (the next sync closes them)"
             )
         }
 

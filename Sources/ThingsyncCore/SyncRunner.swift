@@ -400,6 +400,11 @@ public final class SyncRunner {
             todos: todos, items: items, markers: markers, live: live, contents: sink.contents(Array(live.keys)), calendarForProject: calendarForProject, onDone: options.onDone
         )
 
+        // Leftovers are in no state file; file them with the Inbox's.
+        for action in reminderActions where stateKeyForUUID.index(forKey: action.uuid) == nil {
+            stateKeyForUUID.updateValue(nil, forKey: action.uuid)
+        }
+
         if let selectedProject {
             let targetCalendarID = calendarForProject[.project(selectedProject.uuid)]!
             reminderActions = reminderActions.filter { action in
