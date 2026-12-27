@@ -403,51 +403,10 @@ public final class SyncRunner {
             return 0
         }
 
-        // Over the limit, hold back only what removes something. Creating
-        // and moving reminders is safe, and the held ones stay in state, so
-        // a later authorised run can still close them.
-        let isOverLimit = bulkRefusal != nil
-        let permittedActions = isOverLimit ? reminderActions.filter { !destructiveActionKinds.contains($0.kind) } : reminderActions
-
-        // Deferred, so they are printed even if a later state save stops the run.
-        var failures: [String] = []
-        defer { report(failures) }
-
-        let tally = try executeSyncActions(
-            permittedActions, sink: sink, states: &states, stateKeyForUUID: stateKeyForUUID,
-            persist: { key, state in
-                try save(state, to: key.map { projectStatePath($0) } ?? inboxStatePath())
-            },
-            onFailure: { action, error in failures.append(describeFailure(action, error)) }
-        )
-
-        // A reminder that failed to move out of a list would be deleted with it.
-        if !isOverLimit, failures.isEmpty {
-            for action in confirmedDeletions {
-                try calendarManager.delete(calendarID: action.calendarID!)
-                try stopTracking(projectUUID: action.projectUUID, registry: &registry)
-                output.out(describeListAction(action))
-            }
-            for action in executedListActions where action.kind == .forgetList {
-                try stopTracking(projectUUID: action.projectUUID, registry: &registry)
-                output.out(describeListAction(action))
-            }
-        }
-
-        var summaryParts = tally.filter { $0.key != .skip }.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.value) \($0.key.rawValue)" }
-        if !failures.isEmpty {
-            summaryParts.append("\(failures.count) failed")
-        }
-        let summary = summaryParts.isEmpty ? "nothing to do" : summaryParts.joined(separator: ", ")
-        output.out("")
-        output.out("\(time())  \(summary) (\(skipped) unchanged)")
-
-        if let bulkRefusal {
-            let rest = failures.isEmpty ? "; everything else was done" : ""
-            output.err("Refusing: \(bulkRefusal) Those reminders, and the lists of closed projects, were left alone\(rest).")
-            return 1
-        }
-        return failures.isEmpty ? 0 : 1
+        return try execute(
+            reminderActions, states: &states, stateKeyForUUID: stateKeyForUUID, registry: &registry,
+            deletions: confirmedDeletions, forgettings: executedListActions.filter { $0.kind == .forgetList },
+            bulkRefusal: bulkRefusal, skipped: skipped)
     }
 
     /// Create, rename and adopt the lists the plan calls for, and make sure
@@ -527,6 +486,59 @@ public final class SyncRunner {
         }
 
         return (calendarForProject, executedListActions)
+    }
+
+    /// Make the reminder changes, then drop the lists no longer wanted, and
+    /// report how it went. Returns the exit code.
+    private func execute(
+        _ actions: [SyncAction], states: inout [String?: State], stateKeyForUUID: [String: String?], registry: inout Registry,
+        deletions: [ListAction], forgettings: [ListAction], bulkRefusal: String?, skipped: Int
+    ) throws -> Int32 {
+        // Over the limit, hold back only what removes something. Creating
+        // and moving reminders is safe, and the held ones stay in state, so
+        // a later authorised run can still close them.
+        let isOverLimit = bulkRefusal != nil
+        let permittedActions = isOverLimit ? actions.filter { !destructiveActionKinds.contains($0.kind) } : actions
+
+        // Deferred, so they are printed even if a later state save stops the run.
+        var failures: [String] = []
+        defer { report(failures) }
+
+        let tally = try executeSyncActions(
+            permittedActions, sink: sink, states: &states, stateKeyForUUID: stateKeyForUUID,
+            persist: { key, state in
+                try save(state, to: key.map { projectStatePath($0) } ?? inboxStatePath())
+            },
+            onFailure: { action, error in failures.append(describeFailure(action, error)) }
+        )
+
+        // A reminder that failed to move out of a list would be deleted with it.
+        if !isOverLimit, failures.isEmpty {
+            for action in deletions {
+                try calendarManager.delete(calendarID: action.calendarID!)
+                try stopTracking(projectUUID: action.projectUUID, registry: &registry)
+                output.out(describeListAction(action))
+            }
+            for action in forgettings {
+                try stopTracking(projectUUID: action.projectUUID, registry: &registry)
+                output.out(describeListAction(action))
+            }
+        }
+
+        var summaryParts = tally.filter { $0.key != .skip }.sorted { $0.key.rawValue < $1.key.rawValue }.map { "\($0.value) \($0.key.rawValue)" }
+        if !failures.isEmpty {
+            summaryParts.append("\(failures.count) failed")
+        }
+        let summary = summaryParts.isEmpty ? "nothing to do" : summaryParts.joined(separator: ", ")
+        output.out("")
+        output.out("\(time())  \(summary) (\(skipped) unchanged)")
+
+        if let bulkRefusal {
+            let rest = failures.isEmpty ? "; everything else was done" : ""
+            output.err("Refusing: \(bulkRefusal) Those reminders, and the lists of closed projects, were left alone\(rest).")
+            return 1
+        }
+        return failures.isEmpty ? 0 : 1
     }
 
     private func time() -> String {
