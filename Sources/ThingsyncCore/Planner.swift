@@ -108,6 +108,9 @@ private func isHeld(_ todo: ThingsTodo, on today: YearMonthDay) -> Bool {
 
 /// Decide what to do about every open to-do, and every to-do that has
 /// stopped being one, across every project at once.
+///
+/// An open to-do that starts after `today` is held: it gets no reminder, and
+/// any it has is deleted. It is still open, so it is never completed.
 public func plan(
     todos: some Sequence<ThingsTodo>,
     items: [String: StateEntry],

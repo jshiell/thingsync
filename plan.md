@@ -17,7 +17,7 @@ only for the reasoning that doesn't belong in either the code or the README.
 |---|---|
 | Direction | One-way, Things → Reminders. Reminders is disposable output. |
 | Reading Things | One read-only transaction per run covers every query, unlike `things.py`, so a run sees Things as it was at one moment (`docs/plans/4-one-things-read.md`). |
-| Scope | All open (incomplete, non-trashed) to-dos. |
+| Scope | All open (incomplete, non-trashed) to-dos, except those whose start date is after today (`docs/plans/5-hold-back-future-todos.md`). |
 | Trigger | CLI, run by hand or every five minutes by a launch agent — see `README.md` § "Running it in the background". The agent gets neither permission flag. |
 | Stack | Native Swift (Swift Package Manager, `.macOS(.v14)`); a direct SQLite reader (reverse-engineered from `things.py`'s own schema and queries, since Things' schema itself isn't documented anywhere else) to read, EventKit to write. Originally Python 3.14 via `uv`/`mise` with `things.py`/PyObjC; ported for distribution and to remove the main obstacle to a future background agent (see Context, and `README.md`'s Development section). |
 | Identity (reminder) | Things UUID written **in band** on each reminder; the state file is only a cache. |
@@ -29,7 +29,7 @@ only for the reasoning that doesn't belong in either the code or the README.
 | A project completed/cancelled/deleted in Things | Its Reminders list is deleted — but only once a full scan (including completed reminders) proves every reminder in it is thingsync's own; any hand-made reminder found refuses the deletion and reports it, every run, until resolved by hand. |
 | CLI surface | `sync` fans out across every open project automatically. `--project NAME` restricts a run to one project's list; a to-do that has since moved out of that project is left alone rather than implicitly widening scope. Ambiguous `--project` names are a hard error. |
 | Empty projects | Every open project gets a list immediately, even with zero open to-dos. |
-| Bulk limit | Completing or deleting more than 10 reminders needs `--allow-bulk`. Without it only the closures and list deletions are held back, and the run exits 1. |
+| Bulk limit | Completing or deleting more than 10 reminders, including those of held to-dos, needs `--allow-bulk`. Without it only the closures and list deletions are held back, and the run exits 1. |
 | Overlapping runs | A non-blocking `flock` on `sync.lock` in the state folder; the second run exits 1. |
 | List deletion gate | Always requires `--allow-list-deletion`, independent of the destructive-action count — bigger blast radius than completing one reminder. |
 

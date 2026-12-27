@@ -71,3 +71,10 @@ They create and delete their own temporary lists, so the agent must be off.
 Unverified: no automated test covers how the commands use the single read. This shows it works on the real file, not that what it reads is consistent.
 - **Steps:** `launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync`, install with `./scripts/build-and-sign.sh`, run `thingsync sync` twice and `thingsync rebuild-state` once, then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.infernus.thingsync.sync.plist`.
 - **Expected:** no `Things error:`, and the second sync has nothing to do.
+
+## Plan 5: hold back to-dos until their start date (`docs/plans/5-hold-back-future-todos.md`)
+
+### 1. Only future to-dos are deleted — open
+Unverified: that Someday to-dos have no future start date in the Things database.
+- **Steps:** `launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync`, install with `./scripts/build-and-sign.sh`, and run `thingsync sync --dry-run`. Compare every `delete` line with Upcoming in Things. Then run `thingsync sync` (with `--allow-bulk` if refused), sync again, and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.infernus.thingsync.sync.plist`.
+- **Expected:** "Cancel Economist" is deleted, along with only other to-dos that have a future start date. Someday to-dos stay. The second sync has nothing to do.

@@ -13,6 +13,12 @@ This is worth understanding before you run it.
   created automatically, renamed automatically if you rename the project in
   Things. To-dos with no project (Inbox, or sitting directly in an area) land
   in one fixed fallback list, `Things — Inbox`.
+- **A to-do with a start date after today is held back** until that day, in
+  every list, even if its deadline comes first. A to-do with no start date is
+  never held. A reminder already made for a held to-do is deleted, even without
+  `--on-done delete`, since the work isn't finished. Alarms, flags and priority
+  you added to it are lost, and it returns as a new reminder. These deletions
+  count towards the 10-reminder limit.
 - **Edits you make in Reminders are never copied to Things, and are put back on
   the next run.** Rename, tick off or re-date a mirrored reminder and the next
   sync restores it; drag one into a different list and it is moved back. The
@@ -98,8 +104,8 @@ thingsync sync             # do it — creates one list per open project
 |---|---|
 | `--project NAME` | Restrict this run to one project's list, by title. A to-do that has since moved out of that project is left alone rather than implicitly widening scope. An ambiguous name (two projects with the same title) is a hard error, not a silent first match. So is `Things — Inbox`, since a project with that title has no list of its own. |
 | `--dry-run` | Print the plan and write nothing at all — not even a new list. |
-| `--on-done delete` | Delete finished reminders instead of completing them. |
-| `--allow-bulk` | Authorise completing/deleting more than 10 reminders in one run. |
+| `--on-done delete` | Delete finished reminders instead of completing them. Reminders of held to-dos are deleted either way. |
+| `--allow-bulk` | Authorise completing/deleting more than 10 reminders in one run, including those of held to-dos. |
 | `--allow-list-deletion` | Authorise deleting the lists of projects that are no longer open. Always needed, even for one list. |
 
 A finished project with more than 10 open reminders needs both of the last two.
@@ -160,6 +166,8 @@ Consequences worth knowing:
 - `rebuild-state` writes nothing, and exits 1, while an open to-do's only
   reminders have unstamped links. It names each one: delete the reminder if
   thingsync made it (the next sync recreates it), or remove its link if you did.
+- A reminder you made yourself that links to a held to-do also makes
+  `rebuild-state` refuse, until the start date or until you remove the link.
 - Each project gets its own state file, keyed by the project's UUID rather
   than its title, so renaming a project in Things never trips a "wrong list"
   guard the way a title-keyed file would.
@@ -191,7 +199,8 @@ to the Inbox list.
 
 `rebuild-state` has no saved IDs to trust, so it uses steps 2 and 3 with
 current titles only. A project renamed in Things since the last sync therefore
-gets a new list after a rebuild. If one project's reminders are spread over
+gets a new list after a rebuild. A project whose to-dos are all held has an
+empty list, so if its saved ID is lost only the title can match it. If one project's reminders are spread over
 several lists it reports them and records nothing; the next sync gathers them
 into one list. Closed projects' lists are reported and left alone.
 
@@ -216,8 +225,12 @@ thingsync just stops tracking the closed project.
 
 Without `--allow-bulk`, a run that would complete or delete more than 10
 reminders leaves all of those alone, deletes no lists, does everything else and
-exits 1. The held reminders stay tracked, so a later run with the flag closes
-them.
+exits 1. The reminders left alone stay tracked, so a later run with the flag
+closes them.
+
+Deleting the reminders of held to-dos counts too. If you give more than 10
+mirrored to-dos a future start date between two runs, every run is refused until
+you run `sync --allow-bulk`. The first sync after upgrading may need it.
 
 ## Upgrading to stamped links
 
@@ -261,8 +274,9 @@ of the run goes ahead, deletes no lists and exits 1. Only the first 5 failures
 are printed.
 
 The agent passes neither permission flag, so it never deletes a list and never
-closes more than 10 reminders in one run. When it holds something back, only
-the log says so; run `sync` by hand with the flags to finish the job.
+completes or deletes more than 10 reminders in one run. When it holds something
+back, only the log says so, and every run exits 1 until you run `sync` by hand
+with the flags. Rescheduling many to-dos to a later date can cause this.
 
 Install the binary and the plist together, and sync by hand once before loading
 the agent:
@@ -294,6 +308,11 @@ repeatedly without being refused. If yours is refused, the log will show it.
   owned by a project — so thingsync resolves heading → project → area itself to
   produce `Area › Project › Heading`.
 - **Repeating to-dos** mirror as the single next instance, with no recurrence rule.
+- **A repeating to-do's next instance** appears on its start date, not before.
+- **A project's own start date is ignored.** A future project keeps its list, and
+  its to-dos with no start date still sync.
+- **"Today" is the Mac's date when the run starts.** Flying west over midnight can
+  remove a reminder until the next day.
 - **`reminder_time` is not mapped.** A to-do with an explicit reminder time loses
   it. No alarms are ever set — one alarm per mirrored to-do would be an avalanche.
 - **Reminders-side edits are lost** on the next run, by design.
