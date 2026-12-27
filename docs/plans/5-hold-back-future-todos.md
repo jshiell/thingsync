@@ -50,3 +50,4 @@
 None. `ReportingTests.swift:33-58` and `SyncRunnerIntegrationTests.swift:673` pin line formats that don't change.
 
 ## Deviations
+- "Read the calendar day from a clock" also changes `Timestamp.swift`: it and the new initialiser share `gregorianCalendar(in:)`, rather than each building the calendar.
