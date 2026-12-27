@@ -397,7 +397,7 @@ public final class SyncRunner {
         let live = sink.resolveLive(allReminderIDs)
 
         var reminderActions = plan(
-            todos: todos, items: items, markers: markers, live: live, calendarForProject: calendarForProject, onDone: options.onDone
+            todos: todos, items: items, markers: markers, live: live, contents: sink.contents(Array(live.keys)), calendarForProject: calendarForProject, onDone: options.onDone
         )
 
         if let selectedProject {

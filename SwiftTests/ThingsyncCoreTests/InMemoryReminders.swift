@@ -9,8 +9,9 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
         var title: String
         var notes = ""
         var url: String?
-        var dueDate: YearMonthDay?
-        var startDate: YearMonthDay?
+        var dueDate: ReminderDate?
+        var startDate: ReminderDate?
+        var repeats = false
         var isCompleted = false
 
         /// The Things to-do its link names, or nil if it has no such link.
@@ -20,8 +21,10 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
             title = payload.title
             notes = payload.notes
             url = payload.url
-            dueDate = payload.dueDate
-            startDate = payload.startDate
+            dueDate = payload.dueDate.map { ReminderDate(day: $0) }
+            startDate = payload.startDate.map { ReminderDate(day: $0) }
+            repeats = false
+            isCompleted = false
         }
     }
 
@@ -35,6 +38,13 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
 
     init(lists: [CalendarRef] = []) {
         self.lists = lists
+    }
+
+    /// Change a reminder as someone using the Reminders app would.
+    func edit(_ identifier: String, _ body: (inout Reminder) -> Void) {
+        guard var reminder = reminders[identifier] else { return }
+        body(&reminder)
+        reminders[identifier] = reminder
     }
 
     /// Leave every link as the version before stamping wrote it.
@@ -125,6 +135,17 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
         return reminders.filter { wanted.contains($0.key) }.mapValues(\.calendarID)
     }
 
+    func contents(_ identifiers: [String]) -> [String: ReminderContents] {
+        var result: [String: ReminderContents] = [:]
+        for identifier in identifiers {
+            guard let reminder = reminders[identifier] else { continue }
+            result[identifier] = ReminderContents(
+                title: reminder.title, notes: reminder.notes, url: reminder.url, dueDate: reminder.dueDate,
+                startDate: reminder.startDate, repeats: reminder.repeats, isCompleted: reminder.isCompleted)
+        }
+        return result
+    }
+
     func create(calendarID: String, payload: ReminderPayload) throws -> String {
         try failIfAsked(payload.title)
         _ = try indexOfList(calendarID)
@@ -147,7 +168,10 @@ final class InMemoryReminders: ReminderSinking, CalendarManaging {
     }
 
     func complete(identifier: String) throws {
-        try change(identifier) { $0.isCompleted = true }
+        try change(identifier) {
+            $0.repeats = false
+            $0.isCompleted = true
+        }
     }
 
     func delete(identifier: String) throws {

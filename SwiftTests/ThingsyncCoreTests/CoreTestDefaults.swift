@@ -8,3 +8,26 @@ extension CalendarScan {
         self.init(calendarID: calendarID, title: title, marked: marked, plainLinks: [], hasForeignReminder: hasForeignReminder)
     }
 }
+
+extension ReminderSinking {
+    func contents(_ identifiers: [String]) -> [String: ReminderContents] { [:] }
+}
+
+/// `plan` with every reminder holding exactly what its to-do would write.
+func plan(
+    todos: some Sequence<ThingsTodo>, items: [String: StateEntry], markers: [String: ReminderLocation], live: [String: String],
+    calendarForProject: [ProjectKey: String], onDone: OnDone = .complete
+) -> [SyncAction] {
+    let todos = Array(todos)
+    var contents: [String: ReminderContents] = [:]
+    for todo in todos {
+        guard let found = resolve(uuid: todo.uuid, cached: items[todo.uuid], markers: markers, live: live) else { continue }
+        let payload = toPayload(todo, inProjectList: todo.projectUUID != nil)
+        contents[found.reminderID] = ReminderContents(
+            title: payload.title, notes: payload.notes, url: payload.url, dueDate: payload.dueDate.map { ReminderDate(day: $0) },
+            startDate: payload.startDate.map { ReminderDate(day: $0) }, repeats: false, isCompleted: false)
+    }
+    return plan(
+        todos: todos, items: items, markers: markers, live: live, contents: contents, calendarForProject: calendarForProject,
+        onDone: onDone)
+}

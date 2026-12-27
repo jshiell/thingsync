@@ -50,3 +50,10 @@ import Testing
 
     #expect(describeListAction(action) == "  refused  'Website': a foreign reminder is here")
 }
+
+@Test func describeNamesTheFieldsThatDiffer() {
+    let payload = toPayload(ThingsTodo(uuid: "U1", title: "Buy milk"))
+    let action = SyncAction(kind: .update, uuid: "U1", payload: payload, differences: ["title", "due date"])
+
+    #expect(describe(action) == "  update  Buy milk (title, due date)")
+}

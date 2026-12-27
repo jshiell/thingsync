@@ -70,6 +70,8 @@ public protocol ReminderSinking {
     /// or because its to-do's project changed) is never mistaken for one
     /// that is still exactly where it was left.
     func resolveLive(_ identifiers: [String]) -> [String: String]
+    /// What each reminder that still resolves holds now.
+    func contents(_ identifiers: [String]) -> [String: ReminderContents]
     func create(calendarID: String, payload: ReminderPayload) throws -> String
     func update(identifier: String, payload: ReminderPayload) throws
     func move(identifier: String, calendarID: String, payload: ReminderPayload) throws

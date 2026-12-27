@@ -312,3 +312,30 @@ extension StateDirectoryEnvironmentTests {
         #expect(store.openReminders(inListTitled: "Alpha") == ["to-do U1"])
     }
 }
+
+extension StateDirectoryEnvironmentTests {
+    @Test func editsMadeInRemindersArePutBack() async throws {
+        _ = tempStateDir()
+        defer { unsetenv(stateDirEnvironmentVariable) }
+        let todos = [ThingsTodo(uuid: "U1", title: "Buy milk", projectUUID: "ALPHA", deadline: "2026-08-25")]
+        let store = InMemoryReminders()
+        try await sync(store, todos: todos, projects: [alpha])
+        let written = store.reminders
+        let id = try #require(written.keys.first)
+        store.edit(id) {
+            $0.title = "renamed"
+            $0.isCompleted = true
+            $0.dueDate = ReminderDate(day: YearMonthDay(year: 2026, month: 8, day: 25)!, hour: 9, minute: 30)
+            $0.repeats = true
+        }
+
+        try await sync(store, todos: todos, projects: [alpha])
+
+        #expect(store.reminders == written)
+        let changes = store.changedReminders
+
+        try await sync(store, todos: todos, projects: [alpha])
+
+        #expect(store.changedReminders == changes)
+    }
+}

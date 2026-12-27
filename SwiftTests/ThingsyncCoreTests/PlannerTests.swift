@@ -195,3 +195,31 @@ private func itemsFor(_ t: ThingsTodo, reminderID: String = "R1", stale: Bool = 
 
     #expect(destructiveActions(actions).map(\.uuid) == ["E", "F"])
 }
+
+private func asWritten(_ t: ThingsTodo, title: String? = nil) -> ReminderContents {
+    ReminderContents(
+        title: title ?? t.title, notes: toPayload(t).notes, url: toPayload(t).url, dueDate: nil, startDate: nil, repeats: false,
+        isCompleted: false)
+}
+
+private func planTracked(_ t: ThingsTodo, contents: [String: ReminderContents]) -> [SyncAction] {
+    plan(todos: [t], items: itemsFor(t), markers: [:], live: ["R1": cal], contents: contents, calendarForProject: [.inbox: cal])
+}
+
+@Test func anEditedReminderIsUpdatedAndTheActionNamesTheField() {
+    let t = todo()
+    let actions = planTracked(t, contents: ["R1": asWritten(t, title: "renamed")])
+
+    #expect(kinds(actions) == [Kind(kind: .update, uuid: "U1")])
+    #expect(actions[0].differences == ["title"])
+}
+
+@Test func aReminderWithNoContentsIsUpdated() {
+    #expect(kinds(planTracked(todo(), contents: [:])) == [Kind(kind: .update, uuid: "U1")])
+}
+
+@Test func anUntouchedReminderIsSkipped() {
+    let t = todo()
+
+    #expect(kinds(planTracked(t, contents: ["R1": asWritten(t)])) == [Kind(kind: .skip, uuid: "U1")])
+}

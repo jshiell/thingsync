@@ -155,3 +155,64 @@ func theScanReportsAPlainLink() async throws {
     #expect(scan.marked.keys.sorted() == ["STAMPED-UUID"])
     #expect(scan.hasForeignReminder)
 }
+
+/// Do to a reminder what someone might in the Reminders app.
+@MainActor
+private func editByHand(_ identifier: String, in live: LiveCalendar) throws {
+    let reminder = try #require(live.store.calendarItem(withIdentifier: identifier) as? EKReminder)
+    reminder.title = "renamed"
+    var due = DateComponents(year: 2026, month: 8, day: 25, hour: 9, minute: 30)
+    due.calendar = Calendar(identifier: .gregorian)
+    reminder.dueDateComponents = due
+    reminder.addAlarm(EKAlarm(relativeOffset: 0))
+    reminder.addRecurrenceRule(EKRecurrenceRule(recurrenceWith: .daily, interval: 1, end: nil))
+    try live.store.save(reminder, commit: true)
+}
+
+@Test(.tags(.live), .enabled(if: liveEnabled()), arguments: ["2026-08-25", nil])
+@MainActor
+func updatingPutsAnEditedReminderBack(deadline: String?) async throws {
+    let live = try await LiveCalendar.make()
+    defer { live.tearDown() }
+    let payload = ReminderPayload(
+        title: "restore me", notes: "", url: markerURL("EDIT-UUID"), dueDate: deadline.flatMap { YearMonthDay(iso: $0) })
+    let identifier = try live.sink.create(calendarID: live.calendar.id, payload: payload)
+    try editByHand(identifier, in: live)
+    let edited = try #require(live.sink.contents([identifier])[identifier])
+    #expect(edited.differences(from: payload).contains("repeat"))
+
+    try live.sink.update(identifier: identifier, payload: payload)
+
+    let restored = try #require(live.sink.contents([identifier])[identifier])
+    #expect(restored.differences(from: payload) == [])
+}
+
+@Test(.tags(.live), .enabled(if: liveEnabled()))
+@MainActor
+func updatingReopensATickedReminder() async throws {
+    let live = try await LiveCalendar.make()
+    defer { live.tearDown() }
+    let payload = ReminderPayload(title: "tick me", notes: "", url: markerURL("TICK-UUID"))
+    let identifier = try live.sink.create(calendarID: live.calendar.id, payload: payload)
+    try live.sink.complete(identifier: identifier)
+
+    try live.sink.update(identifier: identifier, payload: payload)
+
+    #expect(live.sink.contents([identifier])[identifier]?.differences(from: payload) == [])
+}
+
+@Test(.tags(.live), .enabled(if: liveEnabled()))
+@MainActor
+func completingARepeatingReminderLeavesNothingOpen() async throws {
+    let live = try await LiveCalendar.make()
+    defer { live.tearDown() }
+    let payload = ReminderPayload(
+        title: "repeating", notes: "", url: markerURL("REPEAT-UUID"), dueDate: YearMonthDay(iso: "2026-08-25"))
+    let identifier = try live.sink.create(calendarID: live.calendar.id, payload: payload)
+    try editByHand(identifier, in: live)
+
+    try live.sink.complete(identifier: identifier)
+
+    let scan = try await live.manager.scan(calendarIDs: [live.calendar.id])[0]
+    #expect(scan.marked == [:])
+}

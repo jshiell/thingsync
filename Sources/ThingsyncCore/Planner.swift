@@ -29,19 +29,23 @@ public struct SyncAction: Hashable, Sendable {
     public let payload: ReminderPayload?
     public let reminderID: String?
     public let calendarID: String?
+    /// For an update, the parts of the reminder found to be wrong.
+    public let differences: [String]
 
     public init(
         kind: ActionKind,
         uuid: String,
         payload: ReminderPayload? = nil,
         reminderID: String? = nil,
-        calendarID: String? = nil
+        calendarID: String? = nil,
+        differences: [String] = []
     ) {
         self.kind = kind
         self.uuid = uuid
         self.payload = payload
         self.reminderID = reminderID
         self.calendarID = calendarID
+        self.differences = differences
     }
 }
 
@@ -103,6 +107,7 @@ public func plan(
     items: [String: StateEntry],
     markers: [String: ReminderLocation],
     live: [String: String],
+    contents: [String: ReminderContents],
     calendarForProject: [ProjectKey: String],
     onDone: OnDone = .complete
 ) -> [SyncAction] {
@@ -138,12 +143,18 @@ public func plan(
             actions.append(
                 SyncAction(kind: .adopt, uuid: todo.uuid, payload: payload, reminderID: found.reminderID, calendarID: targetCalendar)
             )
-        } else if cached!.hash != payload.contentHash() {
-            actions.append(
-                SyncAction(kind: .update, uuid: todo.uuid, payload: payload, reminderID: found.reminderID, calendarID: targetCalendar)
-            )
         } else {
-            actions.append(SyncAction(kind: .skip, uuid: todo.uuid, reminderID: found.reminderID, calendarID: targetCalendar))
+            // The saved hash says what was last written, not what is there now.
+            let differences = contents[found.reminderID]?.differences(from: payload)
+            if cached!.hash == payload.contentHash(), differences == [] {
+                actions.append(SyncAction(kind: .skip, uuid: todo.uuid, reminderID: found.reminderID, calendarID: targetCalendar))
+            } else {
+                actions.append(
+                    SyncAction(
+                        kind: .update, uuid: todo.uuid, payload: payload, reminderID: found.reminderID, calendarID: targetCalendar,
+                        differences: differences ?? [])
+                )
+            }
         }
     }
 

@@ -37,7 +37,8 @@ private func rightJustified(_ value: String, width: Int) -> String {
 
 public func describe(_ action: SyncAction) -> String {
     let title = action.payload?.title ?? action.uuid
-    return "\(rightJustified(action.kind.rawValue, width: 8))  \(title)"
+    let differences = action.differences.isEmpty ? "" : " (\(action.differences.joined(separator: ", ")))"
+    return "\(rightJustified(action.kind.rawValue, width: 8))  \(title)\(differences)"
 }
 
 public func describeListAction(_ action: ListAction) -> String {

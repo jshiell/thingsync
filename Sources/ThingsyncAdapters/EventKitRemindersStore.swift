@@ -203,6 +203,23 @@ public final class EventKitRemindersStore: ReminderSinking {
         return result
     }
 
+    public func contents(_ identifiers: [String]) -> [String: ReminderContents] {
+        var result: [String: ReminderContents] = [:]
+        for identifier in identifiers {
+            guard let reminder = store.calendarItem(withIdentifier: identifier) as? EKReminder else { continue }
+            result[identifier] = ReminderContents(
+                title: reminder.title,
+                notes: reminder.notes,
+                url: reminder.url?.absoluteString,
+                dueDate: reminder.dueDateComponents.flatMap { ReminderDate($0) },
+                startDate: reminder.startDateComponents.flatMap { ReminderDate($0) },
+                repeats: reminder.hasRecurrenceRules,
+                isCompleted: reminder.isCompleted
+            )
+        }
+        return result
+    }
+
     public func create(calendarID: String, payload: ReminderPayload) throws -> String {
         let reminder = EKReminder(eventStore: store)
         reminder.calendar = try requireCalendar(calendarID)
@@ -226,6 +243,8 @@ public final class EventKitRemindersStore: ReminderSinking {
 
     public func complete(identifier: String) throws {
         let reminder = try require(identifier)
+        // Or the next occurrence opens with the same stamp.
+        reminder.recurrenceRules = nil
         reminder.isCompleted = true
         try save(reminder)
     }
@@ -254,6 +273,9 @@ public final class EventKitRemindersStore: ReminderSinking {
     }
 
     private func apply(_ payload: ReminderPayload, to reminder: EKReminder) {
+        // Things says this to-do is open and doesn't repeat.
+        reminder.isCompleted = false
+        reminder.recurrenceRules = nil
         reminder.title = payload.title
         reminder.notes = payload.notes.isEmpty ? nil : payload.notes
         reminder.url = URL(string: payload.url)
