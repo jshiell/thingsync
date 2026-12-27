@@ -165,7 +165,8 @@ Consequences worth knowing:
   what it can match and removes the other state files.
 - `rebuild-state` writes nothing, and exits 1, while an open to-do's only
   reminders have unstamped links. It names each one: delete the reminder if
-  thingsync made it (the next sync recreates it), or remove its link if you did.
+  thingsync made it (the next sync recreates it, or for a held to-do the sync on
+  its start date), or remove its link if you did.
 - A reminder you made yourself that links to a held to-do also makes
   `rebuild-state` refuse, until the start date or until you remove the link.
 - Each project gets its own state file, keyed by the project's UUID rather
@@ -200,9 +201,10 @@ to the Inbox list.
 `rebuild-state` has no saved IDs to trust, so it uses steps 2 and 3 with
 current titles only. A project renamed in Things since the last sync therefore
 gets a new list after a rebuild. A project whose to-dos are all held has an
-empty list, so if its saved ID is lost only the title can match it. If one project's reminders are spread over
-several lists it reports them and records nothing; the next sync gathers them
-into one list. Closed projects' lists are reported and left alone.
+empty list, so if its saved ID is lost only the title can match it. If one
+project's reminders are spread over several lists it reports them and records
+nothing; the next sync gathers them into one list. Closed projects' lists are
+reported and left alone.
 
 ### Deleting a project's list
 
@@ -229,8 +231,9 @@ exits 1. The reminders left alone stay tracked, so a later run with the flag
 closes them.
 
 Deleting the reminders of held to-dos counts too. If you give more than 10
-mirrored to-dos a future start date between two runs, every run is refused until
-you run `sync --allow-bulk`. The first sync after upgrading may need it.
+mirrored to-dos a future start date between two runs, their reminders stay, as do
+any other closures, until you run `sync --allow-bulk`. The first sync after
+upgrading may need it.
 
 ## Upgrading to stamped links
 
@@ -275,8 +278,9 @@ are printed.
 
 The agent passes neither permission flag, so it never deletes a list and never
 completes or deletes more than 10 reminders in one run. When it holds something
-back, only the log says so, and every run exits 1 until you run `sync` by hand
-with the flags. Rescheduling many to-dos to a later date can cause this.
+back, only the log says so; run `sync` by hand with the flags to finish the job.
+Over the 10-reminder limit, every run also exits 1 until then. Rescheduling many
+to-dos to a later date can cause this.
 
 Install the binary and the plist together, and sync by hand once before loading
 the agent:
