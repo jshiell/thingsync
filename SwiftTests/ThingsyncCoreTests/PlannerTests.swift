@@ -245,3 +245,20 @@ private func planTracked(_ t: ThingsTodo, contents: [String: ReminderContents]) 
 
     #expect(!actions.contains { $0.kind == .complete })
 }
+
+@Test(arguments: [true, false]) func aMirroredTodoGivenAFutureDateHasItsReminderDeleted(isStillSavedByID: Bool) {
+    let held = todo(projectUUID: "B", startDate: "2026-12-28")
+    let items = isStillSavedByID ? itemsFor(held) : [:]
+    let markers = isStillSavedByID ? [:] : ["U1": ReminderLocation(calendarID: "CAL-A", reminderID: "R1")]
+    let live = isStillSavedByID ? ["R1": "CAL-A"] : [:]
+
+    let actions = plan(
+        todos: [held], items: items, markers: markers, live: live,
+        calendarForProject: [.project("A"): "CAL-A", .project("B"): "CAL-B"], onDone: .complete)
+
+    #expect(
+        actions == [
+            SyncAction(
+                kind: .delete, uuid: "U1", payload: toPayload(held, inProjectList: true), reminderID: "R1", calendarID: "CAL-B")
+        ])
+}

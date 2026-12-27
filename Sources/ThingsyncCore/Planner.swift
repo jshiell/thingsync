@@ -138,7 +138,12 @@ public func plan(
             continue
         }
 
-        if found.calendarID != targetCalendar {
+        if isHeld(todo, on: today) {
+            // Not finished, so never completed. It comes back on its start date.
+            actions.append(
+                SyncAction(kind: .delete, uuid: todo.uuid, payload: payload, reminderID: found.reminderID, calendarID: targetCalendar)
+            )
+        } else if found.calendarID != targetCalendar {
             // Found, but in the wrong list: the to-do's project changed
             // since it was last mirrored. Relocating it is the only way to
             // avoid completing the old copy and creating a duplicate.
