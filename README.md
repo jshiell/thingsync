@@ -216,8 +216,8 @@ mirrored again into a brand new list.
 and every five minutes, logging to `/Users/jsh/Library/Logs/thingsync.log`. The
 paths to the binary and the log are specific to one machine, so edit them first.
 
-Each run ends with one timed line, such as
-`2026-12-27 10:14  nothing to do (215 unchanged)`, and error lines are timed too.
+Each run that gets as far as writing prints a timed summary line, such as
+`2026-12-27 10:14  nothing to do (215 unchanged)`. Error lines are timed too.
 The log is not rotated; an unchanged run adds about 50 bytes, or roughly 5 MB a
 year.
 
