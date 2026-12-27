@@ -214,3 +214,12 @@ private func tempDir() -> URL {
         try load(from: path, targetList: "Things")
     }
 }
+
+@Test func savingIntoAFolderThatCannotBeCreatedIsAStateError() throws {
+    let file = tempDir().appendingPathComponent("not-a-folder")
+    try Data().write(to: file)
+
+    #expect(throws: StateError.self) {
+        try save(State(targetList: "Things"), to: file.appendingPathComponent("inbox.json"))
+    }
+}

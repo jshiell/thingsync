@@ -64,6 +64,9 @@ public func errorReport(for error: Error) -> (message: String, code: Int32)? {
     if let error = error as? StateError {
         return ("State error: \(error)", 1)
     }
+    if let error = error as? RegistryError {
+        return ("State error: \(error)", 1)
+    }
     if let error = error as? RunLockError {
         return ("Lock error: \(error)", 1)
     }

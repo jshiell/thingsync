@@ -181,3 +181,10 @@ private func manyCompletions(_ count: Int) -> [SyncAction] {
 
     #expect(saves == ["B", "A"])
 }
+
+@Test func aRegistryErrorIsReportedAsAStateError() {
+    let report = errorReport(for: RegistryError("registry is unreadable"))
+
+    #expect(report?.message == "State error: registry is unreadable")
+    #expect(report?.code == 1)
+}

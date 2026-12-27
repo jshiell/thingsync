@@ -218,14 +218,17 @@ public func checkForLegacyState(root: URL? = nil) throws {
 /// exists) and not `replaceItemAt` (a different mechanism that can leave
 /// residue).
 func atomicWriteJSON(_ document: some Encodable, to path: URL) throws {
-    try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
-
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     let data = try encoder.encode(document)
 
     let tempPath = path.appendingPathExtension("tmp")
-    try data.write(to: tempPath)
+    do {
+        try FileManager.default.createDirectory(at: path.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: tempPath)
+    } catch {
+        throw StateError("failed to write \(path.path): \(error.localizedDescription)")
+    }
 
     let result = tempPath.path.withCString { tempCString in
         path.path.withCString { pathCString in
