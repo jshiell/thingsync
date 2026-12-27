@@ -254,9 +254,9 @@ private struct LoadedStates {
     }
 }
 
-/// Orchestrates one `sync` run: legacy-state guard, project selection,
-/// list planning/execution, reminder planning/execution, and the tally
-/// summary -- matching cli.py's sync_command phase order exactly.
+/// Orchestrates one `sync` run: legacy-state guard, project selection, state
+/// loading, list planning/execution, reminder planning/execution, and the
+/// tally summary.
 public final class SyncRunner {
     private let sink: ReminderSinking
     private let calendarManager: CalendarManaging
