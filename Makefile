@@ -8,8 +8,13 @@ AGENT := gui/$(shell id -u)/org.infernus.thingsync.sync
 # Same default as scripts/build-and-sign.sh.
 INSTALL_DIR = $(or $(THINGSYNC_INSTALL_DIR),$(HOME)/.local/bin)
 LOG = $(HOME)/Library/Logs/thingsync.log
+PLIST = org.infernus.thingsync.sync.plist
+AGENT_DIR = $(HOME)/Library/LaunchAgents
+# Seconds to wait for a stopped agent to go.
+STOP_TRIES = 10
+RESTART_HINT = 'make agent-start' restarts it.
 
-.PHONY: help build test test-live verify clean deps install doctor dry-run log
+.PHONY: help build test test-live verify clean deps install doctor dry-run log agent-start agent-stop agent-status
 .NOTPARALLEL:
 
 help: ## List the targets
@@ -50,3 +55,27 @@ dry-run: ## Print what the installed binary would sync, writing nothing
 
 log: ## Follow the agent's log
 	tail -F "$(LOG)"
+
+agent-start: ## Install the plist and (re)load the agent, which syncs at once
+	mkdir -p "$(AGENT_DIR)"
+	cp $(PLIST) "$(AGENT_DIR)/"
+	launchctl enable $(AGENT)
+	$(MAKE) agent-stop RESTART_HINT=
+	launchctl bootstrap gui/$(shell id -u) "$(AGENT_DIR)/$(PLIST)"
+
+agent-stop: ## Unload the agent until the next login or agent-start
+	@if ! launchctl print $(AGENT) >/dev/null 2>&1; then \
+		echo "Agent not loaded."; \
+	else \
+		launchctl bootout $(AGENT) || exit 1; \
+		tries=0; \
+		while launchctl print $(AGENT) >/dev/null 2>&1; do \
+			tries=$$((tries + 1)); \
+			if [ $$tries -ge $(STOP_TRIES) ]; then echo "Agent still loaded after bootout." >&2; exit 1; fi; \
+			sleep 1; \
+		done; \
+		echo "Agent stopped. $(RESTART_HINT)"; \
+	fi
+
+agent-status: ## Show the agent's state
+	@launchctl print $(AGENT) 2>/dev/null || echo "Agent not loaded."
