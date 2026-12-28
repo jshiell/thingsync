@@ -46,8 +46,10 @@ This is worth understanding before you run it.
 Requires macOS 14+ and Things 3 (launched at least once, so its database exists).
 
 ```sh
-./scripts/build-and-sign.sh   # builds, code-signs, and installs to ~/.local/bin/thingsync
+make install   # builds, code-signs, and installs to ~/.local/bin/thingsync
 ```
+
+`make` on its own lists the other targets.
 
 Needs a self-signed code-signing identity named `thingsync local signer` in
 your keychain (Keychain Access → Certificate Assistant → Create a Certificate
@@ -286,13 +288,24 @@ Install the binary and the plist together, and sync by hand once before loading
 the agent:
 
 ```sh
-./scripts/build-and-sign.sh
+make install
 thingsync sync --dry-run
 thingsync sync
-cp org.infernus.thingsync.sync.plist ~/Library/LaunchAgents/
-launchctl enable gui/$(id -u)/org.infernus.thingsync.sync
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.infernus.thingsync.sync.plist
+make agent-start   # copies the plist, loads the agent and syncs at once
 ```
+
+To upgrade, check out the version you want, then:
+
+```sh
+make update        # builds, stops the agent, installs and does a dry run
+thingsync sync     # once you have read the dry run
+make agent-start
+```
+
+`make agent-stop` unloads the agent until the next login or `make agent-start`.
+`make agent-status` shows its state, and `make log` follows its log. `make update`
+doesn't move the agent to a custom `THINGSYNC_INSTALL_DIR`: the plist names
+`/Users/jsh/.local/bin/thingsync`.
 
 macOS decides privacy access by the program responsible for the run, which under
 launchd is thingsync itself rather than your terminal. Early tests with a
@@ -338,7 +351,12 @@ repeatedly without being refused. If yours is refused, the log will show it.
 ## Development
 
 ```sh
-swift build -c release && swift test   # the verify gate; see AGENTS.md
+make verify                            # the verify gate; see AGENTS.md
+make verify SWIFT_FLAGS=--disable-sandbox   # under nono or another nested sandbox
+make deps                              # update Swift package dependencies
+make test-live                         # touches real data; stop the agent first
+
+swift build -c release && swift test   # the same gate without make
 swift test --disable-sandbox           # under nono or another nested sandbox
 
 THINGSYNC_LIVE=1 swift test --filter ThingsyncAdaptersTests   # opt-in, touches the real Things DB and Reminders
