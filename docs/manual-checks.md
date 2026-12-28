@@ -74,14 +74,16 @@ Unverified: no automated test covers how the commands use the single read. This 
 
 ## Plan 5: hold back to-dos until their start date (`docs/plans/5-hold-back-future-todos.md`)
 
-### 1. Only future to-dos are deleted — open
+### 1. Only future to-dos are deleted — verified 2026-12-28
+- **Evidence:** the user ran it: to-dos with a future start date were deleted, including "Cancel Economist". They also ran plan 6's check, which includes these expected results, and reported it as expected.
 Unverified: that Someday to-dos have no future start date in the Things database.
 - **Steps:** `launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync`, install with `./scripts/build-and-sign.sh`, and run `thingsync sync --dry-run`. Compare every `delete` line with Upcoming in Things. Then run `thingsync sync` (with `--allow-bulk` if refused), sync again, and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/org.infernus.thingsync.sync.plist`.
 - **Expected:** "Cancel Economist" is deleted, along with only other to-dos that have a future start date. Someday to-dos stay. The second sync has nothing to do.
 
 ## Plan 6: Makefile (`docs/plans/6-makefile.md`)
 
-### 1. Upgrade and agent targets work on the real Mac — open
+### 1. Upgrade and agent targets work on the real Mac — verified 2026-12-28
+- **Evidence:** the user ran the steps and reported the results as expected.
 Unverified: the targets have only run against a fake `launchctl`. This also covers plan 5's check if you compare the `delete` lines as it describes.
 - **Steps:** run `make update`. Compare every `delete` line with Upcoming in Things, then run `thingsync sync` (with `--allow-bulk` if refused). Run `make agent-stop` twice, `make agent-start` twice, `make agent-status`, then `make log`.
 - **Expected:** `update` leaves the agent stopped. The second `agent-stop` says it is not loaded, and neither `agent-start` fails. `agent-status` shows the job, and the log ends with a clean run. Plan 5's expected results hold too.
