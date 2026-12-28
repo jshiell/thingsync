@@ -5,8 +5,11 @@ MAKEFLAGS += --no-print-directory
 SWIFT_FLAGS ?=
 
 AGENT := gui/$(shell id -u)/org.infernus.thingsync.sync
+# Same default as scripts/build-and-sign.sh.
+INSTALL_DIR = $(or $(THINGSYNC_INSTALL_DIR),$(HOME)/.local/bin)
+LOG = $(HOME)/Library/Logs/thingsync.log
 
-.PHONY: help build test test-live verify clean deps
+.PHONY: help build test test-live verify clean deps install doctor dry-run log
 .NOTPARALLEL:
 
 help: ## List the targets
@@ -32,3 +35,18 @@ clean: ## Delete build artefacts
 deps: ## Update Swift package dependencies
 	swift package $(SWIFT_FLAGS) update
 	@echo "Now run 'make verify', then commit Package.resolved if it changed."
+
+install: ## Build, sign and install the binary
+	@if launchctl print $(AGENT) >/dev/null 2>&1; then \
+		echo "Warning: the agent is loaded and will run this build within five minutes. 'make update' checks it first." >&2; \
+	fi
+	./scripts/build-and-sign.sh
+
+doctor: ## Check permissions with the installed binary
+	"$(INSTALL_DIR)/thingsync" doctor
+
+dry-run: ## Print what the installed binary would sync, writing nothing
+	"$(INSTALL_DIR)/thingsync" sync --dry-run
+
+log: ## Follow the agent's log
+	tail -F "$(LOG)"
