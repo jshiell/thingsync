@@ -84,5 +84,4 @@ Unverified: that Someday to-dos have no future start date in the Things database
 ### 1. Upgrade and agent targets work on the real Mac — open
 Unverified: the targets have only run against a fake `launchctl`. This also covers plan 5's check if you compare the `delete` lines as it describes.
 - **Steps:** run `make update`. Compare every `delete` line with Upcoming in Things, then run `thingsync sync` (with `--allow-bulk` if refused). Run `make agent-stop` twice, `make agent-start` twice, `make agent-status`, then `make log`.
-- **Expected:** `update` leaves the agent stopped. The second `agent-stop` says it is not loaded, and neither `agent-start` fails. `agent-status` shows the job, and the log ends with a clean run.
-
+- **Expected:** `update` leaves the agent stopped. The second `agent-stop` says it is not loaded, and neither `agent-start` fails. `agent-status` shows the job, and the log ends with a clean run. Plan 5's expected results hold too.
