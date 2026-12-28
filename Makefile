@@ -14,7 +14,7 @@ AGENT_DIR = $(HOME)/Library/LaunchAgents
 STOP_TRIES = 10
 RESTART_HINT = 'make agent-start' restarts it.
 
-.PHONY: help build test test-live verify clean deps install doctor dry-run log agent-start agent-stop agent-status
+.PHONY: help build test test-live verify clean deps install doctor dry-run log agent-start agent-stop agent-status update
 .NOTPARALLEL:
 
 help: ## List the targets
@@ -79,3 +79,12 @@ agent-stop: ## Unload the agent until the next login or agent-start
 
 agent-status: ## Show the agent's state
 	@launchctl print $(AGENT) 2>/dev/null || echo "Agent not loaded."
+
+update: ## Build, stop the agent, install and dry run; you then sync and restart
+	$(MAKE) build
+	$(MAKE) agent-stop
+	$(MAKE) install
+	$(MAKE) dry-run
+	@echo
+	@echo "Read the plan above. Then run 'thingsync sync' (more than 10 completions or deletions"
+	@echo "needs --allow-bulk, which the dry run doesn't warn about), then 'make agent-start'."
