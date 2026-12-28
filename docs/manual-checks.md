@@ -12,12 +12,14 @@ Keep the launch agent off until the last check.
 - **If a project has taken one of your lists:** rename the list back in Reminders first, remove that project's entry from the file, then run `thingsync sync --dry-run`.
 - **Expected:** each project has its own list. In the dry run, a removed project shows `create_list` or `adopt_list`, never your own list.
 
-### 2. Each flag lifts only its own gate — open
+### 2. Each flag lifts only its own gate — verified 2026-12-27
+- **Evidence:** the user reported on 2026-12-28 that this was done the day before.
 The command line itself has no automated tests.
 - **Steps:** with a finished project whose list still exists, run `thingsync sync --dry-run`, then again with `--allow-bulk`, then with `--allow-list-deletion`. Repeat without `--dry-run`. Run `thingsync sync --yes` too.
 - **Expected:** `--allow-bulk` alone still refuses to delete the list. `--allow-list-deletion` alone deletes it only if no more than 10 reminders are being closed. `--yes` is rejected as an unknown option.
 
-### 3. The process exits after a hung call — open
+### 3. The process exits after a hung call — verified 2026-12-27
+- **Evidence:** the user reported on 2026-12-28 that this was done the day before.
 Unverified: that a run ends promptly while a Reminders call is still stuck.
 - **Steps:** run `thingsync sync` from a terminal app that has Full Disk Access but has never been asked for Reminders access (without Full Disk Access it fails on the Things database before the prompt), and leave the permission prompt unanswered for two minutes.
 - **Expected:** it reports `timed out waiting for the Reminders permission prompt`, returns to the shell, and a second `thingsync sync` is not told another run holds the lock.
@@ -35,11 +37,13 @@ Unverified: that a run ends promptly while a Reminders call is still stuck.
 - **Steps:** install the new binary and plist together (`./scripts/build-and-sign.sh`, then copy the plist to `~/Library/LaunchAgents/`), run `launchctl bootout gui/$(id -u)/org.infernus.thingsync.sync` and bootstrap it again. Wait five minutes, then delete `/tmp/thingsync.log`.
 - **Expected:** `~/Library/Logs/thingsync.log` has two timed summary lines, one from loading and one five minutes later, with no `keep` lines.
 
-### 2. `doctor` without Full Disk Access says so — open
+### 2. `doctor` without Full Disk Access says so — verified 2026-12-27
+- **Evidence:** the user reported on 2026-12-28 that this was done the day before.
 - **Steps:** run `thingsync doctor` from a terminal that does not have Full Disk Access.
 - **Expected:** the Things database line names Full Disk Access, not "launch Things once". macOS might show a permission prompt instead of failing; record which.
 
-### 3. A failed save is undone in memory — open
+### 3. A failed save is undone in memory — verified 2026-12-27
+- **Evidence:** the user reported on 2026-12-28 that this was done the day before.
 Unverified: no automated test covers the `rollback()` after a failed EventKit save.
 - **Steps:** none that reliably make EventKit refuse a save. If a log shows `Failed to update`, `move` or `complete`, check the next run's lines for that to-do.
 - **Expected:** the next run retries it and leaves the reminder matching Things.
